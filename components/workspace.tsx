@@ -1211,6 +1211,111 @@ function ParticipantDashboard({ notify }: { notify: Notify }) {
   );
 }
 
+type PodiumTeam = {
+  id: string;
+  name: string;
+  category: string;
+  total: number;
+  approvedCount: number;
+};
+
+function LeaderboardPodium({
+  teams,
+  currentTeamId,
+  totalCompetitions,
+}: {
+  teams: PodiumTeam[];
+  currentTeamId: string;
+  totalCompetitions: number;
+}) {
+  const podiumTeams = teams.slice(0, 3);
+  const [first, second, third] = podiumTeams;
+
+  if (!first) return null;
+
+  return (
+    <div className="podium-container">
+      <div className="podium-stages">
+        {second ? (
+          <div className="podium-stage podium-second">
+            <div className="podium-trophy">
+              <Medal aria-hidden="true" />
+            </div>
+            <div className="podium-team">
+              <div className="podium-rank">2</div>
+              <div className="podium-name">
+                {second.name}
+                {second.id === currentTeamId ? (
+                  <span className="podium-badge">Regumu</span>
+                ) : null}
+              </div>
+              <div className="podium-score">
+                {second.total.toLocaleString("id-ID")} poin
+              </div>
+              <div className="podium-approved">
+                {second.approvedCount}/{totalCompetitions} nilai
+              </div>
+            </div>
+            <div className="podium-platform podium-platform-2">
+              <span>2</span>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="podium-stage podium-first">
+          <div className="podium-trophy">
+            <Trophy aria-hidden="true" />
+          </div>
+          <div className="podium-team">
+            <div className="podium-rank">1</div>
+            <div className="podium-name">
+              {first.name}
+              {first.id === currentTeamId ? (
+                <span className="podium-badge">Regumu</span>
+              ) : null}
+            </div>
+            <div className="podium-score">
+              {first.total.toLocaleString("id-ID")} poin
+            </div>
+            <div className="podium-approved">
+              {first.approvedCount}/{totalCompetitions} nilai
+            </div>
+          </div>
+          <div className="podium-platform podium-platform-1">
+            <span>1</span>
+          </div>
+        </div>
+
+        {third ? (
+          <div className="podium-stage podium-third">
+            <div className="podium-trophy">
+              <Medal aria-hidden="true" />
+            </div>
+            <div className="podium-team">
+              <div className="podium-rank">3</div>
+              <div className="podium-name">
+                {third.name}
+                {third.id === currentTeamId ? (
+                  <span className="podium-badge">Regumu</span>
+                ) : null}
+              </div>
+              <div className="podium-score">
+                {third.total.toLocaleString("id-ID")} poin
+              </div>
+              <div className="podium-approved">
+                {third.approvedCount}/{totalCompetitions} nilai
+              </div>
+            </div>
+            <div className="podium-platform podium-platform-3">
+              <span>3</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function ParticipantLeaderboard() {
   const { data, currentUserId, isConnected } = useWorkspace();
   const participant = data.participants.find(
@@ -1263,53 +1368,60 @@ function ParticipantLeaderboard() {
                 }
               />
               {teams.length ? (
-                <div className="table-scroll">
-                  <table className="championship-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Peringkat</th>
-                        <th scope="col">Regu</th>
-                        <th scope="col">Nilai disahkan</th>
-                        <th className="numeric" scope="col">
-                          Total
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {teams.map((team, index) => (
-                        <tr
-                          className={
-                            team.id === currentTeamId ? "is-current" : undefined
-                          }
-                          key={team.id}
-                          style={{
-                            animationDelay: `${Math.min(index, 14) * 55}ms`,
-                          }}
-                        >
-                          <td className="championship-place">
-                            {index < 3 ? (
-                              <Medal aria-hidden="true" />
-                            ) : null}
-                            <span>{index + 1}</span>
-                          </td>
-                          <td>
-                            <span className="table-primary">
-                              {team.name}
-                              {team.id === currentTeamId ? " · Regumu" : ""}
-                            </span>
-                          </td>
-                          <td>
-                            {team.approvedCount}/{data.competitions.length}
-                          </td>
-                          <td className="numeric championship-points">
-                            {team.total.toLocaleString("id-ID")}
-                            <span> poin</span>
-                          </td>
+                <>
+                  <LeaderboardPodium
+                    teams={teams}
+                    currentTeamId={currentTeamId}
+                    totalCompetitions={data.competitions.length}
+                  />
+                  <div className="table-scroll">
+                    <table className="championship-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Peringkat</th>
+                          <th scope="col">Regu</th>
+                          <th scope="col">Nilai disahkan</th>
+                          <th className="numeric" scope="col">
+                            Total
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {teams.map((team, index) => (
+                          <tr
+                            className={
+                              team.id === currentTeamId ? "is-current" : undefined
+                            }
+                            key={team.id}
+                            style={{
+                              animationDelay: `${Math.min(index, 14) * 55}ms`,
+                            }}
+                          >
+                            <td className="championship-place">
+                              {index < 3 ? (
+                                <Medal aria-hidden="true" />
+                              ) : null}
+                              <span>{index + 1}</span>
+                            </td>
+                            <td>
+                              <span className="table-primary">
+                                {team.name}
+                                {team.id === currentTeamId ? " · Regumu" : ""}
+                              </span>
+                            </td>
+                            <td>
+                              {team.approvedCount}/{data.competitions.length}
+                            </td>
+                            <td className="numeric championship-points">
+                              {team.total.toLocaleString("id-ID")}
+                              <span> poin</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               ) : (
                 <div className="empty-state championship-empty">
                   <Trophy aria-hidden="true" />

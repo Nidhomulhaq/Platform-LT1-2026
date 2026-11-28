@@ -692,6 +692,277 @@ textarea:focus-visible {
   min-width: 0;
 }
 
+/* Podium */
+.podium-container {
+  margin: 24px 0 32px;
+}
+
+.podium-stages {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+.podium-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  animation: podium-enter 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.podium-first {
+  animation-delay: 160ms;
+}
+
+.podium-second {
+  animation-delay: 80ms;
+}
+
+.podium-third {
+  animation-delay: 240ms;
+}
+
+.podium-trophy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-soft) 0%, var(--accent) 100%);
+  color: var(--accent);
+}
+
+.podium-first .podium-trophy {
+  width: 68px;
+  height: 68px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.3);
+}
+
+.podium-first .podium-trophy svg,
+.podium-second .podium-trophy svg,
+.podium-third .podium-trophy svg {
+  width: 28px;
+  height: 28px;
+}
+
+.podium-first .podium-trophy svg {
+  width: 36px;
+  height: 36px;
+}
+
+.podium-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 12px;
+  min-width: 140px;
+  max-width: 180px;
+  text-align: center;
+}
+
+.podium-first .podium-team {
+  min-width: 160px;
+  max-width: 200px;
+}
+
+.podium-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.podium-first .podium-rank {
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.podium-name {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.podium-first .podium-name {
+  font-size: 15px;
+}
+
+.podium-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.podium-score {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.podium-first .podium-score {
+  font-size: 24px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.podium-approved {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.podium-platform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 72px;
+  margin-top: 8px;
+  border-radius: 8px 8px 0 0;
+  background: var(--fill);
+  color: var(--muted);
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.podium-platform-1 {
+  min-height: 96px;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 -2px 12px rgba(245, 158, 11, 0.2);
+}
+
+.podium-platform-2 {
+  min-height: 80px;
+  background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.podium-platform-3 {
+  min-height: 64px;
+  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+@keyframes podium-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .podium-stages {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .podium-team {
+    min-width: 100px;
+    max-width: 120px;
+    padding: 12px 8px;
+  }
+
+  .podium-first .podium-team {
+    min-width: 110px;
+    max-width: 140px;
+  }
+
+  .podium-trophy {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 8px;
+  }
+
+  .podium-first .podium-trophy {
+    width: 56px;
+    height: 56px;
+  }
+
+  .podium-first .podium-trophy svg,
+  .podium-second .podium-trophy svg,
+  .podium-third .podium-trophy svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .podium-first .podium-trophy svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .podium-name {
+    font-size: 13px;
+  }
+
+  .podium-first .podium-name {
+    font-size: 14px;
+  }
+
+  .podium-score {
+    font-size: 17px;
+  }
+
+  .podium-first .podium-score {
+    font-size: 20px;
+  }
+
+  .podium-approved {
+    font-size: 11px;
+  }
+
+  .podium-platform {
+    min-height: 56px;
+    font-size: 24px;
+  }
+
+  .podium-platform-1 {
+    min-height: 72px;
+  }
+
+  .podium-platform-2 {
+    min-height: 64px;
+  }
+
+  .podium-platform-3 {
+    min-height: 48px;
+  }
+}
+
 .championship-table {
   width: 100%;
   border-collapse: collapse;
