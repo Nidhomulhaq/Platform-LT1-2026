@@ -3024,21 +3024,49 @@ function TrainingTeamChart({
     for (const log of logs) {
       counts.set(log.teamId, (counts.get(log.teamId) ?? 0) + 1);
     }
-    return teams.map((team) => ({ team, count: counts.get(team.id) ?? 0 }));
+    return teams
+      .map((team) => ({ team, count: counts.get(team.id) ?? 0 }))
+      .sort((left, right) => right.count - left.count);
   }, [logs, teams]);
   const totalTeamTrainingCount = teamTrainingCounts.reduce(
     (total, { count }) => total + count,
     0,
   );
   const chartColors = ["#f05a24", "#167d5a", "#3778c2", "#b04e91", "#d1a326"];
-  let nextAngle = 0;
-  const pieStops = teamTrainingCounts.map(({ count }, index) => {
+  const [hoveredTeamId, setHoveredTeamId] = React.useState<string | null>(null);
+  const [selectedTeamId, setSelectedTeamId] = React.useState<string | null>(null);
+  let nextAngle = -90;
+  const pieSlices = teamTrainingCounts.flatMap(({ team, count }, index) => {
+    if (!totalTeamTrainingCount || !count) return [];
+
     const startAngle = nextAngle;
-    nextAngle += totalTeamTrainingCount
-      ? (count / totalTeamTrainingCount) * 360
-      : 0;
-    return `${chartColors[index % chartColors.length]} ${startAngle}deg ${nextAngle}deg`;
+    const sliceAngle = (count / totalTeamTrainingCount) * 360;
+    nextAngle += sliceAngle;
+    const startX = 100 + 90 * Math.cos((startAngle * Math.PI) / 180);
+    const startY = 100 + 90 * Math.sin((startAngle * Math.PI) / 180);
+    const endX = 100 + 90 * Math.cos((nextAngle * Math.PI) / 180);
+    const endY = 100 + 90 * Math.sin((nextAngle * Math.PI) / 180);
+    const path =
+      sliceAngle >= 360
+        ? "M 100 10 A 90 90 0 1 1 100 190 A 90 90 0 1 1 100 10 Z"
+        : `M 100 100 L ${startX} ${startY} A 90 90 0 ${
+            sliceAngle > 180 ? 1 : 0
+          } 1 ${endX} ${endY} Z`;
+
+    return [
+      {
+        team,
+        count,
+        color: chartColors[index % chartColors.length],
+        path,
+        index,
+      },
+    ];
   });
+  const activeTeamId = hoveredTeamId ?? selectedTeamId;
+  const activeTeam = teamTrainingCounts.find(
+    ({ team }) => team.id === activeTeamId,
+  );
   const percentage = (count: number) =>
     totalTeamTrainingCount
       ? new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(
@@ -3055,18 +3083,59 @@ function TrainingTeamChart({
       />
       {teamTrainingCounts.length ? (
         <div className="training-pie-layout">
-          <div
-            className="training-pie-chart"
-            role="img"
-            aria-label={`Diagram pie progres latihan ${teamTrainingCounts
-              .map(({ team, count }) => `Regu ${team.name} ${count} laporan`)
-              .join(", ")}`}
-            style={{
-              background: totalTeamTrainingCount
-                ? `conic-gradient(${pieStops.join(", ")})`
-                : "var(--surface-active)",
-            }}
-          />
+          <div className="training-pie-chart-wrap">
+            <svg
+              className="training-pie-chart"
+              viewBox="0 0 200 200"
+              role="group"
+              aria-label={`Diagram pie progres latihan ${teamTrainingCounts
+                .map(({ team, count }) => `Regu ${team.name} ${count} laporan`)
+                .join(", ")}`}
+            >
+              {pieSlices.length ? (
+                pieSlices.map(({ team, count, color, path, index }) => (
+                  <path
+                    className={`training-pie-slice${
+                      activeTeamId === team.id ? " is-active" : ""
+                    }`}
+                    key={team.id}
+                    d={path}
+                    fill={color}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Regu ${team.name}, ${count} latihan, ${percentage(
+                      count,
+                    )}%`}
+                    aria-pressed={selectedTeamId === team.id}
+                    style={{ animationDelay: `${index * 45}ms` }}
+                    onPointerEnter={() => setHoveredTeamId(team.id)}
+                    onPointerLeave={() => setHoveredTeamId(null)}
+                    onFocus={() => setHoveredTeamId(team.id)}
+                    onBlur={() => setHoveredTeamId(null)}
+                    onClick={() => setSelectedTeamId(team.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelectedTeamId(team.id);
+                      }
+                    }}
+                  />
+                ))
+              ) : (
+                <circle cx="100" cy="100" r="90" fill="var(--surface-active)" />
+              )}
+            </svg>
+            <div className="training-pie-tooltip" aria-live="polite">
+              {activeTeam ? (
+                <>
+                  <strong>Regu {activeTeam.team.name}</strong>
+                  <span>{activeTeam.count} latihan</span>
+                </>
+              ) : (
+                <span>Arahkan atau pilih irisan</span>
+              )}
+            </div>
+          </div>
           <ul className="training-pie-legend" aria-label="Progres latihan tiap regu">
             {teamTrainingCounts.map(({ team, count }, index) => (
               <li className="training-pie-legend-row" key={team.id}>
