@@ -2966,15 +2966,6 @@ function TrainingWorkspace({ notify }: { notify: Notify }) {
             </div>
           )}
 
-          {profile?.role === "pendamping_regu" ? (
-            <TrainingTeamChart
-              teams={team ? [team] : []}
-              logs={teamLogs}
-              title="Progres latihan regu"
-              detail={`Jumlah laporan latihan yang tercatat untuk Regu ${team?.name ?? "dampingan Anda"}, termasuk yang menunggu konfirmasi.`}
-            />
-          ) : null}
-
           <section className="panel panel-pad training-log-list">
             <SectionHeading
               title="Catatan latihan"
@@ -3743,14 +3734,6 @@ function RoleWorkspaceDashboard({
 }: {
   role: "juri" | "panitia" | "pendamping_regu";
 }) {
-  const { data, profile } = useWorkspace();
-  const companionTeam =
-    role === "pendamping_regu"
-      ? data.teams.find((team) => team.pendampingId === profile?.id)
-      : undefined;
-  const companionTeamLogs = data.trainingLogs.filter(
-    (log) => log.teamId === companionTeam?.id,
-  );
   const dashboardCopy = {
     juri: {
       description: "Buka penugasan dan lanjutkan penilaian mata lomba.",
@@ -3762,7 +3745,7 @@ function RoleWorkspaceDashboard({
     },
     pendamping_regu: {
       description:
-        "Kelola pendaftaran peserta dan pantau progres latihan regu dampingan.",
+        "Kelola pendaftaran peserta dan informasi regu dampingan.",
       fallbackName: "Pendamping",
     },
   }[role];
@@ -3773,14 +3756,6 @@ function RoleWorkspaceDashboard({
         fallbackName={dashboardCopy.fallbackName}
         description={dashboardCopy.description}
       />
-      {role === "pendamping_regu" ? (
-        <TrainingTeamChart
-          teams={companionTeam ? [companionTeam] : []}
-          logs={companionTeamLogs}
-          title="Progres latihan regu"
-          detail={`Jumlah laporan latihan yang tercatat untuk Regu ${companionTeam?.name ?? "dampingan Anda"}, termasuk yang menunggu konfirmasi.`}
-        />
-      ) : null}
     </>
   );
 }
