@@ -796,19 +796,11 @@ function WorkspaceFrame({
               />
             </div>
           </div>
-          <div className="topbar-actions">
-            <span className="demo-tag">
-              <ShieldCheck aria-hidden="true" />
-              Data contoh
-            </span>
-            <label className="sr-only" htmlFor="role-switcher">
-              Tampilan peran
-            </label>
-            {isConnected ? (
-              <span className="role-chip">
-                {roleOptions.find((option) => option.value === role)?.label}
-              </span>
-            ) : (
+          {!isConnected ? (
+            <div className="topbar-actions">
+              <label className="sr-only" htmlFor="role-switcher">
+                Tampilan peran
+              </label>
               <select
                 id="role-switcher"
                 className="filter-select role-select"
@@ -827,8 +819,8 @@ function WorkspaceFrame({
                   </option>
                 ))}
               </select>
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
         <div className="content">{children}</div>
       </main>
