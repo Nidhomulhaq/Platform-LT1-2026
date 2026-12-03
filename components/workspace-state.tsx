@@ -583,7 +583,7 @@ export const INITIAL_WORKSPACE_DATA: WorkspaceData = {
 
 type ProfileRow = Pick<
   Database["public"]["Tables"]["profiles"]["Row"],
-  "id" | "full_name" | "role" | "school_id" | "is_active"
+  "id" | "full_name" | "role" | "school_id" | "is_active" | "avatar_url"
 >;
 
 const EMPTY_WORKSPACE_DATA: WorkspaceData = {
@@ -631,7 +631,7 @@ async function loadSupabaseWorkspace(
     userId
     ? supabase
         .from("profiles")
-        .select("id, full_name, role, school_id, is_active")
+        .select("id, full_name, role, school_id, is_active, avatar_url")
         .eq("id", userId)
         .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
