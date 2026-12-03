@@ -1488,6 +1488,31 @@ textarea:focus-visible {
   gap: 9px;
 }
 
+/* Dashboard greeting with avatar */
+.dashboard-greeting-header {
+  position: relative;
+}
+
+.greeting-avatar-wrapper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
+.greeting-avatar {
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  font-size: 18px;
+}
+
+.greeting-avatar svg {
+  width: 28px;
+  height: 28px;
+}
+
 .button {
   display: inline-flex;
   min-height: 40px;
@@ -5064,6 +5089,20 @@ textarea:focus-visible {
     color: #fff;
     font-size: 13px;
     text-wrap: pretty;
+  }
+
+  .workspace .greeting-avatar-wrapper {
+    position: absolute;
+    top: 13px;
+    right: 16px;
+    z-index: 2;
+  }
+
+  .workspace .greeting-avatar {
+    width: 64px;
+    height: 64px;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   }
 
   .workspace .page-heading::after {

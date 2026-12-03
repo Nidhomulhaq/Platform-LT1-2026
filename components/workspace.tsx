@@ -311,17 +311,32 @@ function DashboardGreeting({
   const [greeting, setGreeting] = React.useState("");
   const accountName = profile?.full_name?.trim() || fallbackName;
   const firstName = accountName.split(/\s+/)[0] || fallbackName;
+  const accountInitials = accountName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toUpperCase();
 
   React.useEffect(() => {
     setGreeting(greetingForHour(new Date().getHours()));
   }, []);
 
   return (
-    <PageHeading
-      title={`${greeting ? `${greeting}, ` : ""}${firstName}`}
-      description={description}
-      actions={actions}
-    />
+    <header className="page-heading dashboard-greeting-header">
+      <div>
+        <h1>{`${greeting ? `${greeting}, ` : ""}${firstName}`}</h1>
+        <p>{description}</p>
+      </div>
+      <div className="greeting-avatar-wrapper">
+        {actions ? <div className="heading-actions">{actions}</div> : null}
+        <ProfileAvatar
+          className="greeting-avatar"
+          avatarUrl={profile?.avatar_url ?? null}
+          initials={accountInitials}
+        />
+      </div>
+    </header>
   );
 }
 
