@@ -5238,6 +5238,7 @@ textarea:focus-visible {
 
   .workspace-main-shell {
     margin-left: 310px;
+    padding-top: var(--pad);
   }
 
   .workspace.has-bottom-navigation .workspace-main-shell {
@@ -5248,12 +5249,8 @@ textarea:focus-visible {
     display: none;
   }
 
-  /* Hide logo from topbar on desktop */
-  .workspace .topbar .topbar-logo {
-    display: none;
-  }
-
-  .workspace .topbar .breadcrumbs {
+  /* Hide entire topbar on desktop to remove empty space */
+  .workspace .topbar {
     display: none;
   }
 }
