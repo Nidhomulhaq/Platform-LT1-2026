@@ -5105,6 +5105,11 @@ textarea:focus-visible {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   }
 
+  /* Hide the sahabat logo when dashboard greeting has avatar */
+  .workspace .dashboard-greeting-header::after {
+    display: none;
+  }
+
   .workspace .page-heading::after {
     position: absolute;
     inset: 9px 9px auto auto;
