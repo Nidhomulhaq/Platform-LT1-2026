@@ -349,6 +349,15 @@ function PageHeading({
   description: string;
   actions?: React.ReactNode;
 }) {
+  const { profile } = useWorkspace();
+  const profileName = profile?.full_name?.trim() ?? "";
+  const profileInitials = profileName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toUpperCase();
+
   return (
     <header className="page-heading">
       <div>
@@ -356,6 +365,11 @@ function PageHeading({
         <p>{description}</p>
       </div>
       {actions ? <div className="heading-actions">{actions}</div> : null}
+      <ProfileAvatar
+        className="page-heading-avatar"
+        avatarUrl={profile?.avatar_url ?? null}
+        initials={profileInitials}
+      />
     </header>
   );
 }

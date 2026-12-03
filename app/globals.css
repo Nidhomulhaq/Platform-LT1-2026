@@ -1466,6 +1466,10 @@ textarea:focus-visible {
   padding: 19px 0 17px;
 }
 
+.page-heading-avatar {
+  display: none;
+}
+
 .page-heading h1 {
   margin: 0;
   font-size: 25px;
@@ -5066,14 +5070,22 @@ textarea:focus-visible {
     text-wrap: pretty;
   }
 
-  .workspace .page-heading::after {
+  .workspace .page-heading > .page-heading-avatar {
     position: absolute;
     inset: 9px 9px auto auto;
+    z-index: 0;
+    display: grid;
     width: 78px;
-    aspect-ratio: 1;
+    height: 78px;
+    place-items: center;
+    overflow: hidden;
+    border: 2px solid rgb(255 255 255 / 70%);
     border-radius: 50%;
-    background: rgb(255 255 255 / 12%) url("/lt1-sahabat.svg") center / 92% no-repeat;
-    content: "";
+    background: rgb(255 255 255 / 12%);
+    box-shadow: 0 0 0 4px rgb(255 255 255 / 9%);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 700;
     pointer-events: none;
   }
 
