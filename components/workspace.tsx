@@ -26,6 +26,7 @@ import {
   FileText,
   Flag,
   Home,
+  ImagePlus,
   Landmark,
   LockKeyhole,
   LogIn,
@@ -102,6 +103,55 @@ type View =
   | "login";
 
 type Notify = (message: string, isError?: boolean) => void;
+
+const PROFILE_AVATARS_BUCKET = "profile-avatars";
+const PROFILE_AVATAR_MAX_BYTES = 200 * 1024;
+
+function getProfileAvatarExtension(contentType: string) {
+  switch (contentType) {
+    case "image/jpeg":
+      return "jpg";
+    case "image/png":
+      return "png";
+    case "image/webp":
+      return "webp";
+    default:
+      return null;
+  }
+}
+
+function ProfileAvatar({
+  avatarUrl,
+  initials,
+  className,
+}: {
+  avatarUrl: string | null;
+  initials: string;
+  className: string;
+}) {
+  const [failedAvatarUrl, setFailedAvatarUrl] = React.useState<string | null>(
+    null,
+  );
+  const canShowPhoto = avatarUrl && failedAvatarUrl !== avatarUrl;
+
+  return (
+    <span className={className} aria-hidden="true">
+      {canShowPhoto ? (
+        <Image
+          className="avatar-photo"
+          src={avatarUrl}
+          alt=""
+          width={64}
+          height={64}
+          unoptimized
+          onError={() => setFailedAvatarUrl(avatarUrl)}
+        />
+      ) : (
+        initials || <UserRound aria-hidden="true" />
+      )}
+    </span>
+  );
+}
 
 const viewTitles: Record<View, string> = {
   participant: "Dashboard peserta",
@@ -673,7 +723,11 @@ function WorkspaceFrame({
                 aria-controls="account-menu"
                 onClick={() => setAccountMenuOpen((isOpen) => !isOpen)}
               >
-                <span className="avatar">{accountInitials}</span>
+                <ProfileAvatar
+                  className="avatar"
+                  avatarUrl={profile?.avatar_url ?? null}
+                  initials={accountInitials}
+                />
                 <span className="account-copy">
                   <strong>{accountName}</strong>
                   <span>{roleLabel}</span>
@@ -1639,6 +1693,16 @@ function AccountProfile({ notify }: { notify: Notify }) {
   const [profileLoadError, setProfileLoadError] = React.useState("");
   const [passwordError, setPasswordError] = React.useState("");
   const [passwordSuccess, setPasswordSuccess] = React.useState("");
+  const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = React.useState<string | null>(
+    null,
+  );
+  const [savedAvatarUrl, setSavedAvatarUrl] = React.useState<string | null>(
+    profile?.avatar_url ?? null,
+  );
+  const [avatarError, setAvatarError] = React.useState("");
+  const [isUploadingAvatar, setIsUploadingAvatar] = React.useState(false);
+  const avatarInputRef = React.useRef<HTMLInputElement>(null);
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
@@ -1652,6 +1716,21 @@ function AccountProfile({ notify }: { notify: Notify }) {
     peserta: "Peserta",
     pendamping_regu: "Pendamping regu",
   };
+
+  React.useEffect(() => {
+    setSavedAvatarUrl(profile?.avatar_url ?? null);
+  }, [profile?.avatar_url]);
+
+  React.useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreviewUrl(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [avatarFile]);
 
   React.useEffect(() => {
     if (!isConnected) return;
@@ -1704,6 +1783,125 @@ function AccountProfile({ notify }: { notify: Notify }) {
     void loadProfile();
     return () => controller.abort();
   }, [isConnected]);
+
+  const selectAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0] ?? null;
+    setAvatarError("");
+    if (!file) return;
+
+    if (file.size > PROFILE_AVATAR_MAX_BYTES) {
+      setAvatarFile(null);
+      event.currentTarget.value = "";
+      setAvatarError("Ukuran foto maksimal 200 KB.");
+      return;
+    }
+    if (!getProfileAvatarExtension(file.type)) {
+      setAvatarFile(null);
+      event.currentTarget.value = "";
+      setAvatarError("Gunakan foto berformat JPG, PNG, atau WebP.");
+      return;
+    }
+
+    setAvatarFile(file);
+  };
+
+  const uploadAvatar = async () => {
+    if (!avatarFile || !profile || !currentUserId) return;
+
+    setAvatarError("");
+    setIsUploadingAvatar(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) throw new Error("Konfigurasi Supabase belum tersedia.");
+      const extension = getProfileAvatarExtension(avatarFile.type);
+      if (!extension) {
+        throw new Error("Gunakan foto berformat JPG, PNG, atau WebP.");
+      }
+
+      const storage = supabase.storage.from(PROFILE_AVATARS_BUCKET);
+      const objectPath = `${currentUserId}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await storage.upload(
+        objectPath,
+        avatarFile,
+        {
+          cacheControl: "31536000",
+          contentType: avatarFile.type,
+          upsert: false,
+        },
+      );
+      if (uploadError) throw uploadError;
+
+      const publicUrl = storage.getPublicUrl(objectPath).data.publicUrl;
+      const { error: profileUpdateError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: publicUrl })
+        .eq("id", currentUserId)
+        .select("id")
+        .single();
+      if (profileUpdateError) {
+        try {
+          const { error: cleanupError } = await storage.remove([objectPath]);
+          if (cleanupError) {
+            console.error(
+              "Gagal membersihkan foto profil yang tidak terpakai.",
+              cleanupError,
+            );
+          }
+        } catch (cleanupError) {
+          console.error(
+            "Gagal membersihkan foto profil yang tidak terpakai.",
+            cleanupError,
+          );
+        }
+        throw profileUpdateError;
+      }
+
+      setSavedAvatarUrl(publicUrl);
+      setAvatarFile(null);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+      await refreshWorkspace();
+
+      const publicPrefix = `${storage
+        .getPublicUrl("")
+        .data.publicUrl.replace(/\/+$/, "")}/`;
+      const previousAvatarPath = profile?.avatar_url?.startsWith(publicPrefix)
+        ? profile.avatar_url.slice(publicPrefix.length)
+        : null;
+      let cleanupFailed = false;
+      if (
+        previousAvatarPath &&
+        previousAvatarPath.startsWith(`${currentUserId}/`)
+      ) {
+        try {
+          const { error: cleanupError } = await storage.remove([
+            previousAvatarPath,
+          ]);
+          if (cleanupError) {
+            console.error("Gagal menghapus foto profil lama.", cleanupError);
+            cleanupFailed = true;
+          }
+        } catch (cleanupError) {
+          console.error("Gagal menghapus foto profil lama.", cleanupError);
+          cleanupFailed = true;
+        }
+      }
+      notify(
+        cleanupFailed
+          ? "Foto profil diperbarui, tetapi foto lama belum dapat dihapus."
+          : "Foto profil berhasil diperbarui.",
+        cleanupFailed,
+      );
+    } catch (error) {
+      console.error("Gagal mengunggah foto profil.", error);
+      setAvatarError(
+        error instanceof Error
+          ? error.message
+          : "Foto profil gagal diunggah. Coba lagi.",
+      );
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const saveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1794,9 +1992,11 @@ function AccountProfile({ notify }: { notify: Notify }) {
       <div className="account-profile-layout">
         <section className="panel panel-pad account-profile-card">
           <div className="participant-profile-heading">
-            <span className="participant-avatar" aria-hidden="true">
-              {initials || <UserRound aria-hidden="true" />}
-            </span>
+            <ProfileAvatar
+              className="participant-avatar"
+              avatarUrl={avatarPreviewUrl ?? savedAvatarUrl}
+              initials={initials}
+            />
             <div>
               <h2>{name || "Akun LT-1"}</h2>
               <p>
@@ -1806,6 +2006,49 @@ function AccountProfile({ notify }: { notify: Notify }) {
               </p>
             </div>
           </div>
+          <div className="profile-avatar-settings">
+            <div className="profile-avatar-copy">
+              <strong>Foto profil</strong>
+              <span className="field-hint">
+                JPG, PNG, atau WebP · Maksimal 200 KB.
+              </span>
+              {avatarFile ? (
+                <span className="field-hint">{avatarFile.name}</span>
+              ) : null}
+            </div>
+            <div className="profile-avatar-actions">
+              <label className="button button-secondary button-small">
+                <ImagePlus aria-hidden="true" />
+                Pilih foto
+                <input
+                  ref={avatarInputRef}
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={isUploadingAvatar}
+                  onChange={selectAvatar}
+                />
+              </label>
+              <button
+                className="button button-small"
+                type="button"
+                disabled={
+                  !isConnected ||
+                  !profile ||
+                  !avatarFile ||
+                  isUploadingAvatar
+                }
+                onClick={() => void uploadAvatar()}
+              >
+                {isUploadingAvatar ? "Mengunggah…" : "Unggah foto"}
+              </button>
+            </div>
+          </div>
+          {avatarError ? (
+            <p className="form-error" role="alert">
+              {avatarError}
+            </p>
+          ) : null}
           {participant ? (
             <dl className="participant-profile-details">
               <div>
