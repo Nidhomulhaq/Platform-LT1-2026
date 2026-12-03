@@ -698,6 +698,9 @@ function WorkspaceFrame({
               <X aria-hidden="true" />
             </button>
           </div>
+          <div className="desktop-sidebar-logo">
+            <Logo />
+          </div>
           <p className="sidebar-label">Ruang kerja</p>
           <nav className="sidebar-nav" aria-label="Navigasi utama">
             {nav.map((item) => {

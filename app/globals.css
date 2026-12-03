@@ -280,6 +280,10 @@ textarea:focus-visible {
   display: none;
 }
 
+.desktop-sidebar-logo {
+  display: none;
+}
+
 .sidebar.is-open .mobile-sidebar-head {
   display: flex;
   align-items: center;
@@ -5219,6 +5223,11 @@ textarea:focus-visible {
     display: none !important;
   }
 
+  .desktop-sidebar-logo {
+    display: block;
+    margin-bottom: 24px;
+  }
+
   .mobile-overlay {
     display: none !important;
   }
@@ -5236,6 +5245,15 @@ textarea:focus-visible {
   }
 
   .workspace-tab-bar {
+    display: none;
+  }
+
+  /* Hide logo from topbar on desktop */
+  .workspace .topbar .topbar-logo {
+    display: none;
+  }
+
+  .workspace .topbar .breadcrumbs {
     display: none;
   }
 }
