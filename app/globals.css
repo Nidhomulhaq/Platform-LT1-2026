@@ -5208,6 +5208,38 @@ textarea:focus-visible {
   }
 }
 
+/* Desktop layout - sidebar fixed and always visible */
+@media (min-width: 601px) {
+  .sidebar {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .mobile-sidebar-head {
+    display: none !important;
+  }
+
+  .mobile-overlay {
+    display: none !important;
+  }
+
+  .sidebar-toggle {
+    display: none !important;
+  }
+
+  .workspace-main-shell {
+    margin-left: 310px;
+  }
+
+  .workspace.has-bottom-navigation .workspace-main-shell {
+    padding-bottom: 0;
+  }
+
+  .workspace-tab-bar {
+    display: none;
+  }
+}
+
 @media (min-width: 601px) and (hover: hover) {
   .workspace .panel,
   .workspace .stat-cell,
