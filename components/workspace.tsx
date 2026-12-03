@@ -3846,7 +3846,11 @@ function OperatorDashboard() {
     count: data.participants.filter((person) => person.schoolId === school.id).length,
   }));
   const stats = [
-    { label: "Peserta terdaftar", value: data.participants.length, detail: "di 5 regu" },
+    {
+      label: "Peserta terdaftar",
+      value: data.participants.length,
+      detail: `di ${data.teams.length} regu`,
+    },
     { label: "Regu terdaftar", value: data.teams.length, detail: "putra dan putri" },
     { label: "Mata lomba", value: data.competitions.length, detail: "semua pos aktif" },
     {
