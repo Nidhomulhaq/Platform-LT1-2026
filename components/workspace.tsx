@@ -3841,10 +3841,6 @@ function OperatorDashboard() {
     (score) => score.status === "revision_needed",
   ).length;
   const reviewQueue = pending.slice(0, 4);
-  const schoolTotals = data.schools.map((school) => ({
-    ...school,
-    count: data.participants.filter((person) => person.schoolId === school.id).length,
-  }));
   const stats = [
     {
       label: "Peserta terdaftar",
@@ -3934,52 +3930,6 @@ function OperatorDashboard() {
             </div>
           )}
         </section>
-
-        <div className="dashboard-column">
-          <section className="panel panel-pad">
-            <SectionHeading
-              title="Pangkalan"
-              action={
-                <Link className="text-link" href="/operator/schools">
-                  Kelola <ChevronRight aria-hidden="true" />
-                </Link>
-              }
-            />
-            <div className="activity-list">
-              {schoolTotals.map((school) => (
-                <div className="activity-row" key={school.id}>
-                  <span className="activity-copy">
-                    <strong>{school.name}</strong>
-                    <span>{school.count} regu terdaftar</span>
-                  </span>
-                  <Landmark size={18} aria-hidden="true" />
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="panel panel-pad">
-            <SectionHeading title="Rilis kegiatan" />
-            <div className="toggle-row">
-              <span className="toggle-copy">
-                <strong>Papan skor publik</strong>
-                <span>
-                  {data.leaderboardPublished
-                    ? "Peringkat dapat dilihat peserta."
-                    : "Peringkat masih disembunyikan."}
-                </span>
-              </span>
-              <span
-                className="status-pill"
-                aria-label={data.leaderboardPublished ? "Sudah dirilis" : "Belum dirilis"}
-              >
-                {data.leaderboardPublished ? "Terbit" : "Draf"}
-              </span>
-            </div>
-            <Link className="text-link" href="/operator/publication">
-              Atur publikasi <ArrowRight aria-hidden="true" />
-            </Link>
-          </section>
-        </div>
       </div>
     </>
   );
