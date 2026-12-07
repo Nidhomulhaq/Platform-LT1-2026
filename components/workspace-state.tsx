@@ -186,6 +186,15 @@ export interface ScoreRecord {
   feedback: string;
 }
 
+export interface CompetitionResetSummary {
+  scores: number;
+  cbtAttempts: number;
+  submissions: number;
+  attendance: number;
+  qrCheckins: number;
+  qrSessions: number;
+}
+
 export interface SubmissionRecord {
   submitted: boolean;
   url: string;
@@ -1058,6 +1067,12 @@ interface WorkspaceContextValue {
     status: ScoreStatus,
     feedback?: string,
   ) => Promise<void>;
+  getCompetitionResetSummary: (
+    competitionId: string,
+  ) => Promise<CompetitionResetSummary>;
+  resetCompetitionTestData: (
+    competitionId: string,
+  ) => Promise<CompetitionResetSummary>;
   updateSchool: (schoolId: string, changes: Partial<School>) => Promise<void>;
   assignParticipants: (participantIds: string[], teamId: string) => Promise<void>;
   setCompetitionRoster: (
@@ -1125,6 +1140,7 @@ function parseCriterionScores(value: Json): Record<string, number> {
   ) {
     throw new Error("Nilai kriteria dari Supabase tidak valid.");
   }
+
   const scores: Record<string, number> = {};
   for (const [criterionId, score] of Object.entries(value)) {
     if (typeof score !== "number" || score < 0 || score > 100) {
@@ -1133,6 +1149,31 @@ function parseCriterionScores(value: Json): Record<string, number> {
     scores[criterionId] = score;
   }
   return scores;
+}
+
+function parseCompetitionResetSummary(value: Json): CompetitionResetSummary {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Ringkasan reset mata lomba tidak valid.");
+  }
+  const count = (key: keyof CompetitionResetSummary) => {
+    const result = value[key];
+    if (
+      typeof result !== "number" ||
+      !Number.isSafeInteger(result) ||
+      result < 0
+    ) {
+      throw new Error("Jumlah data pada ringkasan reset tidak valid.");
+    }
+    return result;
+  };
+  return {
+    scores: count("scores"),
+    cbtAttempts: count("cbtAttempts"),
+    submissions: count("submissions"),
+    attendance: count("attendance"),
+    qrCheckins: count("qrCheckins"),
+    qrSessions: count("qrSessions"),
+  };
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -1938,6 +1979,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               : record,
           ),
         }));
+      },
+      getCompetitionResetSummary: async (competitionId) => {
+        const { data: result, error } = await requireClient().rpc(
+          "get_competition_reset_summary",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        return parseCompetitionResetSummary(result);
+      },
+      resetCompetitionTestData: async (competitionId) => {
+        const { data: result, error } = await requireClient().rpc(
+          "reset_competition_test_data",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        return parseCompetitionResetSummary(result);
       },
       updateSchool: async (schoolId, changes) => {
         if (supabase) {

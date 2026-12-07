@@ -120,12 +120,21 @@ dan jalankan hasilnya memakai `npm run start`.
     pada database melalui alur migration
     yang digunakan proyek; perubahan kode lokal ini tidak menerapkan migration dengan
     sendirinya.
+14. Jalankan
+    [`supabase/migrations/20261207132340_reset_competition_test_data.sql`](./supabase/migrations/20261207132340_reset_competition_test_data.sql)
+    untuk menyediakan reset data uji coba per mata lomba dari ruang kerja
+    Peninjauan Nilai. RPC hanya dapat dijalankan Operator; ringkasan ditampilkan
+    sebelum konfirmasi. Reset menghapus nilai, percobaan CBT, kiriman tugas,
+    kehadiran, dan data QR, tetapi mempertahankan roster dan pengaturan lomba.
 
 Setelah Operator membuat akun Pendamping Regu, tentukan pangkalan saat pembuatan
 akun dan tetapkan satu regu melalui `/operator/accounts`. Pendamping masuk ke
 `/pendamping`, mendaftarkan peserta di regu tersebut, lalu membagikan ID login
 dan kata sandi sementara yang dihasilkan sistem melalui kanal privat. Pendaftaran
-peserta menggunakan secret Supabase privat pada environment server.
+peserta menggunakan secret Supabase privat pada environment server. Plotting
+peserta untuk tiap mata lomba tersedia di ruang kerja terpisah pada
+[`/pendamping/plotting`](./app/pendamping/plotting/page.tsx), bukan di formulir
+pendaftaran peserta.
 
 Peserta dapat memilih atau memperbarui pangkalannya sendiri melalui menu
 `/profile`. Pilihan hanya tersedia dari daftar pangkalan yang dikelola Operator;

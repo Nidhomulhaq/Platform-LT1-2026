@@ -22,7 +22,7 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 | **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi QR, melihat kembali QR sesi yang aktif, dan memantau kehadiran otomatis dari scan serta status pengumpulan tugas. |
 | **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah check-in, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
 | **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengakses sertifikat setelah diterbitkan. Leaderboard hanya terlihat setelah dirilis Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
-| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
+| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
 
 ### Aturan Otorisasi yang Berlaku
 
@@ -116,6 +116,13 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 5. Juri membuka mata lomba dari daftar penugasannya, memilih regu yang sudah check-in, mengisi nilai tiap kriteria sampai batas bobotnya, menyimpan draf atau mengirimkannya kepada Operator. Juri hanya dapat membuat atau memperbarui nilai untuk regu yang telah check-in.
 6. Operator meninjau tiap pengajuan Juri dan menyetujui atau meminta revisi. Setelah disetujui, nilai Juri terkunci. Nilai akhir regu adalah jumlah nilai dari penilaian para Juri yang disetujui; rincian skor tiap Juri tetap dapat ditinjau Operator.
 
+Operator dapat mereset data uji coba untuk satu mata lomba dari ruang kerja
+Peninjauan Nilai. Sebelum menghapus, sistem menampilkan jumlah nilai Juri,
+percobaan CBT, kiriman tugas, kehadiran, check-in QR, dan sesi QR yang akan
+dihapus serta meminta konfirmasi. Reset hanya menghapus data-data operasional
+tersebut; roster, pengaturan mata lomba, akun/regu, dan penugasan tetap
+dipertahankan.
+
 ## 5. Persyaratan Skema & Otorisasi Basis Data
 
 Migration dalam folder [`supabase/migrations`](./supabase/migrations) adalah sumber skema yang dapat dieksekusi dan lebih otoritatif daripada contoh DDL lama di bawah. **Jangan menyalin atau menjalankan DDL lama ini**; setiap perubahan skema harus dibuat sebagai migration baru.
@@ -126,6 +133,7 @@ Skema dan kebijakan akses wajib mendukung hal-hal berikut:
 * Penugasan Juri per mata lomba yang dikelola Operator. Juri hanya boleh membaca, membuat, dan memperbarui nilai untuk mata lomba yang ditugaskan.
 * Roster per mata lomba harus memenuhi kuota tepat saat sesi dimulai dan terkunci setelahnya. Hanya peserta yang terplot dapat check-in melalui QR sesi aktif.
 * Juri hanya boleh mengakses atau mengubah nilai regu yang sudah check-in pada mata lomba terkait; bobot kriteria harus berjumlah 100 dan nilai tiap kriteria tidak boleh melampaui bobotnya.
+* Reset data uji coba hanya dapat dijalankan Operator dan harus dibatasi pada satu mata lomba yang dipilih; reset tidak boleh menghapus roster atau pengaturan mata lomba.
 * Otorisasi pengiriman tugas per regu yang memastikan hanya anggota dengan `is_pinru = true` yang dapat membuat atau memperbarui kiriman. Anggota regu lain tetap dapat membaca statusnya.
 * Juri dapat menyimpan/mengirim nilai sesuai status `draft`, `pending_review`, atau `revision_needed`; setelah `approved`, hanya Operator yang dapat mengubah nilai atau status.
 * Anggota regu dapat membaca nilai `approved` regunya tanpa publikasi leaderboard. Akses publik dan sertifikat tetap mengikuti kontrol publikasi tersendiri.

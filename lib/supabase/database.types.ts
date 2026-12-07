@@ -210,6 +210,14 @@ export type Database = {
           feedback: string;
         }>;
       };
+      get_competition_reset_summary: {
+        Args: { target_competition_id: string };
+        Returns: Json;
+      };
+      reset_competition_test_data: {
+        Args: { target_competition_id: string };
+        Returns: Json;
+      };
       get_public_certificate: {
         Args: { target_user_id: string };
         Returns: Json;

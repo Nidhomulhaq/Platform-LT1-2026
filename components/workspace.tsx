@@ -95,6 +95,7 @@ type View =
   | "juriDashboard"
   | "panitiaDashboard"
   | "pendampingDashboard"
+  | "pendampingPlotting"
   | "training"
   | "trainingReports"
   | "juri"
@@ -177,6 +178,7 @@ const viewTitles: Record<View, string> = {
   juriDashboard: "Dasbor juri",
   panitiaDashboard: "Dasbor panitia",
   pendampingDashboard: "Dasbor pendamping",
+  pendampingPlotting: "Plotting lomba",
   training: "Latihan regu",
   trainingReports: "Pengawasan latihan",
   juri: "Input nilai juri",
@@ -225,6 +227,7 @@ function IconForView({ view }: { view: View }) {
     case "accounts":
       return <Users {...props} />;
     case "scores":
+    case "pendampingPlotting":
       return <ClipboardCheck {...props} />;
     case "schools":
       return <Landmark {...props} />;
@@ -552,6 +555,11 @@ function workspaceNavigation(
       label: "Pendaftaran peserta",
       href: "/pendamping",
     },
+    {
+      view: "pendampingPlotting",
+      label: "Plotting lomba",
+      href: "/pendamping/plotting",
+    },
     { view: "training", label: "Latihan regu", href: "/pendamping/training" },
   ];
 }
@@ -603,7 +611,9 @@ function WorkspaceFrame({
             view === "panitiaDashboard" ||
             view === "panitiaSchedule"
           ? "panitia"
-          : view === "pendamping" || view === "pendampingDashboard"
+          : view === "pendamping" ||
+              view === "pendampingDashboard" ||
+              view === "pendampingPlotting"
             ? "pendamping_regu"
             : "peserta";
   const role: Role = isConnected ? profile?.role ?? "peserta" : routeRole;
@@ -4056,14 +4066,9 @@ function CompanionRegistration({ notify }: { notify: Notify }) {
     isConnected,
     profile,
     refreshWorkspace,
-    setCompetitionRoster,
   } = useWorkspace();
   const [fullName, setFullName] = React.useState("");
   const [creating, setCreating] = React.useState(false);
-  const [rosterDrafts, setRosterDrafts] = React.useState<
-    Record<string, string[]>
-  >({});
-  const [savingRosterId, setSavingRosterId] = React.useState("");
   const [credentials, setCredentials] = React.useState<
     Array<{ fullName: string; loginId: string; password: string }>
   >([]);
@@ -4074,32 +4079,6 @@ function CompanionRegistration({ notify }: { notify: Notify }) {
     (participant) => participant.teamId === team?.id,
   );
   const school = data.schools.find((item) => item.id === profile?.school_id);
-
-  const saveRoster = async (
-    competitionId: string,
-    participantIds: string[],
-  ) => {
-    if (!team) return;
-    setSavingRosterId(competitionId);
-    try {
-      await setCompetitionRoster(competitionId, team.id, participantIds);
-      setRosterDrafts((drafts) => ({
-        ...drafts,
-        [competitionId]: participantIds,
-      }));
-      notify("Plotting peserta lomba berhasil disimpan.");
-    } catch (error) {
-      console.error("Gagal menyimpan plotting peserta lomba.", error);
-      notify(
-        error instanceof Error
-          ? error.message
-          : "Plotting peserta lomba gagal disimpan.",
-        true,
-      );
-    } finally {
-      setSavingRosterId("");
-    }
-  };
 
   const registerParticipant = async (
     event: React.FormEvent<HTMLFormElement>,
@@ -4262,136 +4241,186 @@ function CompanionRegistration({ notify }: { notify: Notify }) {
             )}
           </section>
 
-          <section className="panel panel-pad" style={{ marginTop: 18 }}>
-            <SectionHeading
-              title="Plotting peserta per mata lomba"
-              detail="Pilih peserta yang berhak mengikuti setiap lomba. Plotting dikunci setelah Panitia memulai sesi."
-            />
-            {!isConnected ? (
-              <div className="notice" role="note">
-                <CircleHelp aria-hidden="true" />
-                <p>
-                  Plotting peserta tersedia setelah aplikasi terhubung ke
-                  Supabase.
-                </p>
-              </div>
-            ) : null}
-            <div className="competition-list">
-              {data.competitions.map((competition) => {
-                const eligibleParticipants = participants.filter(
-                  (participant) =>
-                    !competition.pinruOnly || participant.isPinru,
-                );
-                const assignedIds =
-                  rosterDrafts[competition.id] ??
-                  data.competitionParticipants
-                    .filter(
-                      (entry) =>
-                        entry.competitionId === competition.id &&
-                        entry.teamId === team.id,
-                    )
-                    .map((entry) => entry.userId);
-                const sessionExists = data.competitionSessions.some(
-                  (competitionSession) =>
-                    competitionSession.competitionId === competition.id,
-                );
-                const complete =
-                  assignedIds.length === competition.participantsPerTeam;
-
-                return (
-                  <article className="competition-item" key={competition.id}>
-                    <div className="competition-item-summary">
-                      <div className="activity-copy">
-                        <strong>{competition.title}</strong>
-                        <span>
-                          {assignedIds.length}/{competition.participantsPerTeam}{" "}
-                          peserta
-                          {competition.pinruOnly ? " · Pinru wajib" : ""}
-                        </span>
-                      </div>
-                      <span
-                        className={`status-pill${sessionExists ? " is-approved" : ""}`}
-                      >
-                        {sessionExists ? "Plotting dikunci" : "Belum dimulai"}
-                      </span>
-                    </div>
-                    <fieldset
-                      className="form-stack"
-                      disabled={sessionExists || !isConnected}
-                    >
-                      <legend className="field-label">
-                        Peserta yang ditugaskan
-                      </legend>
-                      {eligibleParticipants.length ? (
-                        eligibleParticipants.map((participant) => (
-                          <label
-                            className="activity-row"
-                            key={participant.id}
-                          >
-                            <span className="activity-copy">
-                              <strong>{participant.name}</strong>
-                              <span>
-                                {participant.isPinru ? "Pinru" : "Anggota regu"}
-                              </span>
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={assignedIds.includes(participant.id)}
-                              onChange={(event) =>
-                                setRosterDrafts((drafts) => ({
-                                  ...drafts,
-                                  [competition.id]: event.target.checked
-                                    ? [...assignedIds, participant.id]
-                                    : assignedIds.filter(
-                                        (id) => id !== participant.id,
-                                      ),
-                                }))
-                              }
-                            />
-                          </label>
-                        ))
-                      ) : (
-                        <p className="field-hint">
-                          {competition.pinruOnly
-                            ? "Regu ini belum memiliki Pinru. Minta Operator menetapkan Pinru terlebih dahulu."
-                            : "Belum ada peserta pada regu ini."}
-                        </p>
-                      )}
-                    </fieldset>
-                    <div className="competition-item-actions">
-                      <span
-                        className={
-                          complete ? "status-pill is-approved" : "field-hint"
-                        }
-                      >
-                        {complete
-                          ? "Kuota terpenuhi"
-                          : `Pilih tepat ${competition.participantsPerTeam} peserta`}
-                      </span>
-                      <button
-                        className="button button-small"
-                        type="button"
-                        disabled={
-                          !isConnected ||
-                          sessionExists ||
-                          !complete ||
-                          savingRosterId === competition.id
-                        }
-                        onClick={() =>
-                          void saveRoster(competition.id, assignedIds)
-                        }
-                      >
-                        {savingRosterId === competition.id
-                          ? "Menyimpan…"
-                          : "Simpan plotting"}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
         </>
+      )}
+    </>
+  );
+}
+
+function CompanionCompetitionRoster({ notify }: { notify: Notify }) {
+  const { data, isConnected, profile, setCompetitionRoster } = useWorkspace();
+  const [rosterDrafts, setRosterDrafts] = React.useState<
+    Record<string, string[]>
+  >({});
+  const [savingRosterId, setSavingRosterId] = React.useState("");
+  const team = data.teams.find((item) => item.pendampingId === profile?.id);
+  const participants = data.participants.filter(
+    (participant) => participant.teamId === team?.id,
+  );
+
+  const saveRoster = async (
+    competitionId: string,
+    participantIds: string[],
+  ) => {
+    if (!team) return;
+    setSavingRosterId(competitionId);
+    try {
+      await setCompetitionRoster(competitionId, team.id, participantIds);
+      setRosterDrafts((drafts) => ({
+        ...drafts,
+        [competitionId]: participantIds,
+      }));
+      notify("Plotting peserta lomba berhasil disimpan.");
+    } catch (error) {
+      console.error("Gagal menyimpan plotting peserta lomba.", error);
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Plotting peserta lomba gagal disimpan.",
+        true,
+      );
+    } finally {
+      setSavingRosterId("");
+    }
+  };
+
+  return (
+    <>
+      <PageHeading
+        title="Plotting lomba"
+        description="Tentukan peserta regu yang akan mengikuti setiap mata lomba. Plotting dikunci setelah Panitia memulai sesi."
+      />
+      {!isConnected ? (
+        <div className="notice" role="note">
+          <CircleHelp aria-hidden="true" />
+          <p>Plotting peserta tersedia setelah aplikasi terhubung ke Supabase.</p>
+        </div>
+      ) : !team ? (
+        <div className="notice" role="status">
+          <CircleHelp aria-hidden="true" />
+          <p>
+            Belum ada regu yang ditugaskan. Hubungi Operator untuk menetapkan
+            satu regu pada akun Anda.
+          </p>
+        </div>
+      ) : (
+        <section className="panel panel-pad">
+          <SectionHeading
+            title={`${team.name} · ${team.category}`}
+            detail={`${participants.length} peserta tersedia untuk diplot`}
+          />
+          <div className="competition-list">
+            {data.competitions.map((competition) => {
+              const eligibleParticipants = participants.filter(
+                (participant) =>
+                  !competition.pinruOnly || participant.isPinru,
+              );
+              const assignedIds =
+                rosterDrafts[competition.id] ??
+                data.competitionParticipants
+                  .filter(
+                    (entry) =>
+                      entry.competitionId === competition.id &&
+                      entry.teamId === team.id,
+                  )
+                  .map((entry) => entry.userId);
+              const sessionExists = data.competitionSessions.some(
+                (competitionSession) =>
+                  competitionSession.competitionId === competition.id,
+              );
+              const complete =
+                assignedIds.length === competition.participantsPerTeam;
+
+              return (
+                <article className="competition-item" key={competition.id}>
+                  <div className="competition-item-summary">
+                    <div className="activity-copy">
+                      <strong>{competition.title}</strong>
+                      <span>
+                        {assignedIds.length}/{competition.participantsPerTeam}{" "}
+                        peserta
+                        {competition.pinruOnly ? " · Pinru wajib" : ""}
+                      </span>
+                    </div>
+                    <span
+                      className={`status-pill${sessionExists ? " is-approved" : ""}`}
+                    >
+                      {sessionExists ? "Plotting dikunci" : "Belum dimulai"}
+                    </span>
+                  </div>
+                  <fieldset
+                    className="form-stack"
+                    disabled={sessionExists || !isConnected}
+                  >
+                    <legend className="field-label">
+                      Peserta yang ditugaskan
+                    </legend>
+                    {eligibleParticipants.length ? (
+                      eligibleParticipants.map((participant) => (
+                        <label className="activity-row" key={participant.id}>
+                          <span className="activity-copy">
+                            <strong>{participant.name}</strong>
+                            <span>
+                              {participant.isPinru ? "Pinru" : "Anggota regu"}
+                            </span>
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={assignedIds.includes(participant.id)}
+                            onChange={(event) =>
+                              setRosterDrafts((drafts) => ({
+                                ...drafts,
+                                [competition.id]: event.target.checked
+                                  ? [...assignedIds, participant.id]
+                                  : assignedIds.filter(
+                                      (id) => id !== participant.id,
+                                    ),
+                              }))
+                            }
+                          />
+                        </label>
+                      ))
+                    ) : (
+                      <p className="field-hint">
+                        {competition.pinruOnly
+                          ? "Regu ini belum memiliki Pinru. Minta Operator menetapkan Pinru terlebih dahulu."
+                          : "Belum ada peserta pada regu ini."}
+                      </p>
+                    )}
+                  </fieldset>
+                  <div className="competition-item-actions">
+                    <span
+                      className={
+                        complete ? "status-pill is-approved" : "field-hint"
+                      }
+                    >
+                      {complete
+                        ? "Kuota terpenuhi"
+                        : `Pilih tepat ${competition.participantsPerTeam} peserta`}
+                    </span>
+                    <button
+                      className="button button-small"
+                      type="button"
+                      disabled={
+                        !isConnected ||
+                        sessionExists ||
+                        !complete ||
+                        savingRosterId === competition.id
+                      }
+                      onClick={() =>
+                        void saveRoster(competition.id, assignedIds)
+                      }
+                    >
+                      {savingRosterId === competition.id
+                        ? "Menyimpan…"
+                        : "Simpan plotting"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </>
   );
@@ -5317,10 +5346,19 @@ function AccountManagement({ notify }: { notify: Notify }) {
 }
 
 function OperatorScores({ notify }: { notify: Notify }) {
-  const { data, setScoreStatus } = useWorkspace();
+  const {
+    data,
+    getCompetitionResetSummary,
+    isConnected,
+    refreshWorkspace,
+    resetCompetitionTestData,
+    setScoreStatus,
+  } = useWorkspace();
   const [filter, setFilter] = React.useState<ScoreStatus | "all">(
     "pending_review",
   );
+  const [resetCompetitionId, setResetCompetitionId] = React.useState("");
+  const [resetBusy, setResetBusy] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [revisionTarget, setRevisionTarget] = React.useState<ScoreRecord | null>(
     null,
@@ -5371,6 +5409,64 @@ function OperatorScores({ notify }: { notify: Notify }) {
     }
   };
 
+  const resetCompetitionData = async () => {
+    const competition = data.competitions.find(
+      (item) => item.id === resetCompetitionId,
+    );
+    if (!competition || !isConnected || resetBusy) return;
+
+    setResetBusy(true);
+    let resetCompleted = false;
+    try {
+      const summary =
+        await getCompetitionResetSummary(resetCompetitionId);
+      const dataCount = Object.values(summary).reduce(
+        (total, count) => total + count,
+        0,
+      );
+      if (dataCount === 0) {
+        notify(`Tidak ada data uji coba untuk ${competition.title}.`);
+        return;
+      }
+
+      const formatCount = (count: number) =>
+        new Intl.NumberFormat("id-ID").format(count);
+      const confirmed = window.confirm(
+        `Reset data uji coba untuk “${competition.title}”?\n\n` +
+          `Nilai Juri: ${formatCount(summary.scores)}\n` +
+          `Percobaan CBT: ${formatCount(summary.cbtAttempts)}\n` +
+          `Kiriman tugas: ${formatCount(summary.submissions)}\n` +
+          `Catatan kehadiran: ${formatCount(summary.attendance)}\n` +
+          `Check-in QR: ${formatCount(summary.qrCheckins)}\n` +
+          `Sesi/QR: ${formatCount(summary.qrSessions)}\n\n` +
+          "Roster peserta, pengaturan mata lomba, akun/regu, dan penugasan akan dipertahankan. " +
+          "Data yang dihapus tidak dapat dipulihkan.",
+      );
+      if (!confirmed) return;
+
+      const deleted = await resetCompetitionTestData(resetCompetitionId);
+      resetCompleted = true;
+      await refreshWorkspace();
+      notify(
+        `Reset ${competition.title} selesai. ${formatCount(
+          Object.values(deleted).reduce((total, count) => total + count, 0),
+        )} data uji coba dihapus.`,
+      );
+    } catch (error) {
+      console.error("Gagal mereset data uji coba mata lomba.", error);
+      notify(
+        resetCompleted
+          ? "Data berhasil direset, tetapi tampilan gagal diperbarui. Muat ulang halaman untuk memuat data terbaru."
+          : error instanceof Error
+            ? error.message
+            : "Reset data uji coba gagal.",
+        true,
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   const filterOptions: { value: ScoreStatus | "all"; label: string }[] = [
     { value: "pending_review", label: "Menunggu tinjauan" },
     { value: "approved", label: "Disetujui" },
@@ -5385,6 +5481,45 @@ function OperatorScores({ notify }: { notify: Notify }) {
         title="Peninjauan nilai"
         description="Tinjau nilai juri dan hasil CBT otomatis sebelum hasil diterbitkan."
       />
+      <section className="panel panel-pad" style={{ marginBottom: 18 }}>
+        <SectionHeading
+          title="Reset data uji coba"
+          detail="Reset satu mata lomba sebelum pelaksanaan resmi. Roster dan pengaturan lomba tetap dipertahankan."
+        />
+        <div className="filter-row">
+          <label className="field-label" htmlFor="reset-score-competition">
+            Mata lomba
+          </label>
+          <select
+            id="reset-score-competition"
+            className="filter-select"
+            value={resetCompetitionId}
+            onChange={(event) => setResetCompetitionId(event.target.value)}
+            disabled={!data.competitions.length || resetBusy}
+          >
+            <option value="">Pilih mata lomba</option>
+            {data.competitions.map((competition) => (
+              <option key={competition.id} value={competition.id}>
+                {competition.title}
+              </option>
+            ))}
+          </select>
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={!isConnected || !resetCompetitionId || resetBusy}
+            onClick={() => void resetCompetitionData()}
+          >
+            <Trash2 aria-hidden="true" />
+            {resetBusy ? "Memeriksa atau mereset…" : "Reset data uji coba"}
+          </button>
+        </div>
+        {!isConnected ? (
+          <p className="field-hint">
+            Reset tersedia setelah aplikasi terhubung ke Supabase.
+          </p>
+        ) : null}
+      </section>
       <section className="panel panel-pad">
         <SectionHeading
           title="Antrean penilaian"
@@ -10319,7 +10454,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 view === "panitiaDashboard" ||
                 view === "panitiaSchedule"
               ? "panitia"
-              : view === "pendamping" || view === "pendampingDashboard"
+              : view === "pendamping" ||
+                  view === "pendampingDashboard" ||
+                  view === "pendampingPlotting"
                 ? "pendamping_regu"
                 : ["participant", "scan", "submit"].includes(view)
                 ? "peserta"
@@ -10505,6 +10642,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
           break;
         case "pendampingDashboard":
           content = <RoleWorkspaceDashboard role="pendamping_regu" />;
+          break;
+        case "pendampingPlotting":
+          content = <CompanionCompetitionRoster notify={notify} />;
           break;
         case "juri":
           content = <JuryScoring notify={notify} />;
