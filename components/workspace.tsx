@@ -8689,7 +8689,6 @@ function TeamManagement({ notify }: { notify: Notify }) {
 function EventCoordination({ notify }: { notify: Notify }) {
   const {
     data,
-    setAttendance,
     isConnected,
     currentUserId,
     startCompetitionSession,
@@ -8728,7 +8727,12 @@ function EventCoordination({ notify }: { notify: Notify }) {
     (item) => item.id === competitionId,
   );
   const attendedCount = data.teams.filter(
-    (team) => data.attendance[`${team.id}:${competitionId}`],
+    (team) =>
+      data.competitionCheckins.some(
+        (checkin) =>
+          checkin.competitionId === competitionId &&
+          checkin.teamId === team.id,
+      ),
   ).length;
   const getRosterState = (item: Competition) =>
     data.teams.map((team) => {
@@ -8806,24 +8810,11 @@ function EventCoordination({ notify }: { notify: Notify }) {
     }
   };
 
-  const toggleAttendance = async (
-    teamId: string,
-    present: boolean,
-    teamName: string,
-  ) => {
-    try {
-      await setAttendance(teamId, competitionId, !present);
-    } catch (error) {
-      console.error("Gagal menyimpan kehadiran regu.", error);
-      notify(`Kehadiran Regu ${teamName} gagal disimpan.`, true);
-    }
-  };
-
   return (
     <>
       <PageHeading
         title="Ruang kerja pos kegiatan"
-        description="Mulai sesi lomba yang ditugaskan, tampilkan QR bagi peserta, dan pantau kehadiran."
+        description="Mulai sesi lomba yang ditugaskan, tampilkan QR, dan pantau kehadiran regu dari hasil scan."
       />
       {!assignedCompetitions.length ? (
         <div className="empty-state">
@@ -8836,7 +8827,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
           <section className="panel panel-pad">
             <SectionHeading
               title="Penugasan mata lomba"
-              detail="QR aktif sampai sesi ditutup oleh Panitia. Menutup dialog QR tidak mengakhiri sesi."
+              detail="QR aktif sampai sesi ditutup. Scan peserta otomatis tercatat sebagai kehadiran."
             />
             {!isConnected ? (
               <div className="notice" role="note">
@@ -8958,26 +8949,28 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 ))}
               </select>
               <span className="role-chip">
-                {attendedCount} dari {data.teams.length} regu hadir
+                {attendedCount} dari {data.teams.length} regu sudah scan
               </span>
             </div>
             <SectionHeading
               title={competition?.title ?? "Pilih mata lomba"}
-              detail="Kehadiran tetap dicatat oleh Panitia pada mata lomba yang ditugaskan."
+              detail="Kehadiran dicatat otomatis saat peserta terplot memindai QR sesi."
             />
             {!isConnected ? (
               <div className="notice" role="note">
                 <CircleHelp aria-hidden="true" />
                 <p>
-                  Status kehadiran disimpan pada perangkat ini selama pratinjau.
-                  Data absensi belum dikirim ke basis data.
+                  Pemindaian QR dan pencatatan kehadiran memerlukan koneksi
+                  Supabase.
                 </p>
               </div>
             ) : null}
             <div className="activity-list" style={{ marginTop: 10 }}>
               {data.teams.map((team) => {
-                const present = Boolean(
-                  data.attendance[`${team.id}:${competitionId}`],
+                const present = data.competitionCheckins.some(
+                  (checkin) =>
+                    checkin.teamId === team.id &&
+                    checkin.competitionId === competitionId,
                 );
                 const score = getScore(data.scores, team.id, competitionId);
                 return (
@@ -8997,20 +8990,11 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       {present ? (
                         <span className="status-pill is-approved">
                           <CheckCircle2 aria-hidden="true" />
-                          Hadir
+                          Hadir · QR
                         </span>
                       ) : (
-                        <span className="attendance-count">Belum hadir</span>
+                        <span className="attendance-count">Belum scan QR</span>
                       )}
-                      <button
-                        className={`button button-small${present ? " button-secondary" : ""}`}
-                        onClick={() =>
-                          void toggleAttendance(team.id, present, team.name)
-                        }
-                        aria-label={`${present ? "Batalkan kehadiran" : "Catat kehadiran"} Regu ${team.name}`}
-                      >
-                        {present ? "Batalkan" : "Catat hadir"}
-                      </button>
                     </div>
                   </div>
                 );
@@ -9402,7 +9386,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       <span>
                         <strong>Penilaian dilakukan langsung di pos</strong>
                         <span>
-                          Minta panitia mencatat kehadiran sebelum juri menilai.
+                        Kehadiran otomatis tercatat saat regu memindai QR lomba.
                         </span>
                       </span>
                     </div>
@@ -9417,21 +9401,21 @@ function EventCoordination({ notify }: { notify: Notify }) {
                             .then(() =>
                               notify(
                                 isConnected
-                                  ? "Kehadiran regu berhasil dikonfirmasi."
-                                  : "Kehadiran regu dikonfirmasi pada pratinjau.",
+                              ? "Partisipasi regu berhasil dicatat."
+                              : "Partisipasi regu dicatat pada pratinjau.",
                               ),
                             )
                             .catch((error: unknown) => {
-                              console.error("Gagal mengonfirmasi kehadiran regu.", error);
-                              notify("Kehadiran regu gagal dikonfirmasi.", true);
+                          console.error("Gagal mencatat partisipasi regu.", error);
+                          notify("Partisipasi regu gagal dicatat.", true);
                             });
                         } else {
-                          notify("Panitia perlu mencatat kehadiran regumu terlebih dahulu.", true);
+                          notify("Pindai QR lomba untuk mencatat kehadiran regumu terlebih dahulu.", true);
                         }
                       }}
                     >
                       <Check aria-hidden="true" />
-                      Konfirmasi kehadiran
+                      Catat partisipasi
                     </button>
                   ) : (
                     <button

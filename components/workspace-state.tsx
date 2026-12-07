@@ -672,7 +672,6 @@ async function loadSupabaseWorkspace(
     competitionsResult,
     scoresResult,
     submissionsResult,
-    attendanceResult,
     settingsResult,
     trainingLogsResult,
   ] = await Promise.all([
@@ -711,9 +710,6 @@ async function loadSupabaseWorkspace(
     userId
       ? supabase.from("submissions").select("*")
       : Promise.resolve({ data: [], error: null }),
-    userId
-      ? supabase.from("attendance").select("*")
-      : Promise.resolve({ data: [], error: null }),
     supabase.from("event_settings").select("*").eq("id", true).maybeSingle(),
     userId
       ? supabase
@@ -737,7 +733,6 @@ async function loadSupabaseWorkspace(
     competitionsResult,
     scoresResult,
     submissionsResult,
-    attendanceResult,
     settingsResult,
     trainingLogsResult,
   ];
@@ -988,9 +983,9 @@ async function loadSupabaseWorkspace(
       })),
       submissions: submissionRecords,
       attendance: Object.fromEntries(
-        (attendanceResult.data ?? []).map((record) => [
-          `${record.team_id}:${record.competition_id}`,
-          record.present,
+        (competitionCheckinsResult.data ?? []).map((checkin) => [
+          `${checkin.team_id}:${checkin.competition_id}`,
+          true,
         ]),
       ),
       leaderboardPublished: settings?.leaderboard_published ?? false,
@@ -1087,11 +1082,6 @@ interface WorkspaceContextValue {
     answers: Record<string, number>,
   ) => Promise<number>;
   submitWork: (competitionId: string, url: string) => Promise<void>;
-  setAttendance: (
-    teamId: string,
-    competitionId: string,
-    present: boolean,
-  ) => Promise<void>;
   setLeaderboardPublished: (published: boolean) => Promise<void>;
   setCertificatesPublished: (published: boolean) => Promise<void>;
 }
@@ -1260,7 +1250,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [profile?.role, refreshRemoteData, session, supabase]);
 
   useEffect(() => {
-    if (!supabase || !session || profile?.role !== "juri") return;
+    if (
+      !supabase ||
+      !session ||
+      !profile ||
+      !["juri", "panitia"].includes(profile.role)
+    ) {
+      return;
+    }
 
     const channel = supabase
       .channel("judge-competition-checkins")
@@ -1272,7 +1269,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error(
-            "Langganan Realtime pemindaian lomba gagal.",
+            "Langganan Realtime check-in lomba gagal.",
             status,
           );
         }
@@ -1281,7 +1278,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [profile?.role, refreshRemoteData, session, supabase]);
+  }, [profile, refreshRemoteData, session, supabase]);
 
   const requireClient = () => {
     if (!supabase) throw new Error("Konfigurasi Supabase belum tersedia.");
@@ -2160,6 +2157,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               scannedAt,
             },
           ],
+          attendance: {
+            ...current.attendance,
+            [`${checkedInTeamId}:${checkedInCompetitionId}`]: true,
+          },
         }));
         return {
           competitionId: checkedInCompetitionId,
@@ -2260,27 +2261,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           submissions: {
             ...current.submissions,
               [submissionKey]: { submitted: true, url },
-          },
-        }));
-      },
-      setAttendance: async (teamId, competitionId, present) => {
-        if (supabase && session) {
-          const { error } = await supabase.from("attendance").upsert(
-            {
-              team_id: teamId,
-              competition_id: competitionId,
-              present,
-              recorded_by: session.user.id,
-            },
-            { onConflict: "competition_id,team_id" },
-          );
-          if (error) throw error;
-        }
-        setData((current) => ({
-          ...current,
-          attendance: {
-            ...current.attendance,
-            [`${teamId}:${competitionId}`]: present,
           },
         }));
       },

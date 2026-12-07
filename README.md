@@ -115,8 +115,9 @@ dan jalankan hasilnya memakai `npm run start`.
 13. Setelah seluruh migration sebelumnya diterapkan, jalankan
     [`supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql`](./supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql).
     Migration ini menambahkan kuota dan roster peserta per mata lomba, sesi QR Panitia,
-    check-in realtime, serta validasi bobot/nilai dan pembatasan agar Juri hanya dapat
-    menilai regu yang sudah check-in. Jalankan pada database melalui alur migration
+    check-in realtime yang sekaligus mencatat kehadiran regu, serta validasi bobot/nilai
+    dan pembatasan agar Juri hanya dapat menilai regu yang sudah check-in. Jalankan
+    pada database melalui alur migration
     yang digunakan proyek; perubahan kode lokal ini tidak menerapkan migration dengan
     sendirinya.
 

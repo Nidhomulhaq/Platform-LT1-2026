@@ -577,6 +577,24 @@ begin
     scanned_by = excluded.scanned_by,
     scanned_at = now();
 
+  insert into public.attendance (
+    competition_id,
+    team_id,
+    present,
+    recorded_by
+  )
+  values (
+    active_session.competition_id,
+    registered_team_id,
+    true,
+    (select auth.uid())
+  )
+  on conflict (competition_id, team_id)
+  do update set
+    present = true,
+    recorded_by = excluded.recorded_by,
+    updated_at = now();
+
   return jsonb_build_object(
     'competition_id', active_session.competition_id,
     'team_id', registered_team_id
@@ -584,7 +602,7 @@ begin
 end;
 $$;
 
-revoke all on function public.check_in_competition(uuid) from public;
+revoke all on function public.check_in_competition(uuid) from anon, public;
 grant execute on function public.check_in_competition(uuid)
   to authenticated;
 
