@@ -1,16 +1,16 @@
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
 
-@theme inline {
-  --color-brand: var(--primary);
-  --color-brand-strong: var(--accent-strong);
-  --color-surface: var(--surface);
-  --color-ground: var(--ground);
-  --color-ink: var(--text);
-  --color-muted: var(--muted);
-  --font-sans: var(--font);
-  --radius-card: 12px;
-  --radius-control: 8px;
+@layer utilities {
+  .bg-brand { background-color: var(--primary); }
+  .bg-brand-strong { background-color: var(--accent-strong); }
+  .bg-surface { background-color: var(--surface); }
+  .bg-ground { background-color: var(--ground); }
+  .text-ink { color: var(--text); }
+  .text-muted { color: var(--muted); }
+  .font-sans { font-family: var(--font); }
+  .rounded-card { border-radius: var(--radius-card); }
+  .rounded-control { border-radius: var(--radius-control); }
 }
 
 :root {

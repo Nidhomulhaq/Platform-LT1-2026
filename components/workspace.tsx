@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   ArrowRight,
   Activity,
   Award,
@@ -2302,8 +2303,29 @@ function competitionIdFromQr(
   }
 }
 
+function competitionSessionTokenFromQr(value: string) {
+  const trimmed = value.trim();
+  const tokenPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (tokenPattern.test(trimmed)) return trimmed;
+
+  try {
+    const url = new URL(trimmed);
+    if (url.pathname !== "/scan-task") return null;
+    const token = url.searchParams.get("session");
+    return token && tokenPattern.test(token) ? token : null;
+  } catch {
+    return null;
+  }
+}
+
 function ScanTaskPage() {
-  const { data } = useWorkspace();
+  const {
+    checkInCompetition,
+    currentUserId,
+    data,
+    isConnected,
+  } = useWorkspace();
   const router = useRouter();
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
@@ -2312,6 +2334,8 @@ function ScanTaskPage() {
   const [cameraStarting, setCameraStarting] = React.useState(false);
   const [scanValue, setScanValue] = React.useState("");
   const [scanError, setScanError] = React.useState("");
+  const [scanSuccess, setScanSuccess] = React.useState("");
+  const processedTokens = React.useRef(new Set<string>());
 
   const stopCamera = React.useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -2330,7 +2354,42 @@ function ScanTaskPage() {
   );
 
   const openTask = React.useCallback(
-    (value: string) => {
+    async (value: string) => {
+      const sessionToken = competitionSessionTokenFromQr(value);
+      if (sessionToken) {
+        if (processedTokens.current.has(sessionToken)) return;
+        processedTokens.current.add(sessionToken);
+        stopCamera();
+        setScanError("");
+        setScanSuccess("");
+        if (!isConnected) {
+          setScanError("Pemindaian sesi lomba memerlukan koneksi Supabase.");
+          return;
+        }
+        try {
+          const result = await checkInCompetition(sessionToken);
+          const competition = data.competitions.find(
+            (item) => item.id === result.competitionId,
+          );
+          const team = data.teams.find((item) => item.id === result.teamId);
+          setScanSuccess(
+            `Regu ${team?.name ?? "Anda"} berhasil masuk antrean ${
+              competition?.title ?? "mata lomba"
+            }.`,
+          );
+          setScanValue("");
+        } catch (error) {
+          processedTokens.current.delete(sessionToken);
+          console.error("Gagal memverifikasi QR sesi lomba.", error);
+          setScanError(
+            error instanceof Error
+              ? error.message
+              : "QR sesi tidak dapat diverifikasi.",
+          );
+        }
+        return;
+      }
+
       const competitionId = competitionIdFromQr(value, data.competitions);
       if (!competitionId) {
         setScanError(
@@ -2341,8 +2400,24 @@ function ScanTaskPage() {
       stopCamera();
       router.push(`/dashboard/submit/${competitionId}`);
     },
-    [data.competitions, router, stopCamera],
+    [
+      checkInCompetition,
+      data.competitions,
+      data.teams,
+      isConnected,
+      router,
+      stopCamera,
+    ],
   );
+
+  React.useEffect(() => {
+    const sessionToken = new URLSearchParams(window.location.search).get(
+      "session",
+    );
+    if (sessionToken) {
+      void openTask(`${window.location.origin}/scan-task?session=${sessionToken}`);
+    }
+  }, [openTask]);
 
   React.useEffect(() => {
     if (!cameraActive || !detectorRef.current) return;
@@ -2358,8 +2433,11 @@ function ScanTaskPage() {
           if (codes[0]?.rawValue) {
             active = false;
             const scannedValue = codes[0].rawValue;
-            if (competitionIdFromQr(scannedValue, data.competitions)) {
-              openTask(scannedValue);
+            if (
+              competitionSessionTokenFromQr(scannedValue) ||
+              competitionIdFromQr(scannedValue, data.competitions)
+            ) {
+              void openTask(scannedValue);
             } else {
               setScanError(
                 "QR tidak dikenali. Gunakan QR tugas LT-1 atau masukkan ID mata lomba.",
@@ -2428,8 +2506,8 @@ function ScanTaskPage() {
   return (
     <>
       <PageHeading
-        title="Scan tugas"
-        description="Pindai QR dari panitia untuk langsung membuka mata lomba."
+        title="Scan mata lomba"
+        description="Pindai QR sesi dari Panitia. Akun Anda harus diplot untuk mata lomba tersebut."
       />
       <section className="scan-task-layout">
         <div className="panel panel-pad scan-task-panel">
@@ -2476,7 +2554,7 @@ function ScanTaskPage() {
         <aside className="scan-task-help">
           <h2>Atau masukkan kode</h2>
           <p>
-            Gunakan ID mata lomba atau tautan QR tugas yang diberikan panitia.
+          Masukkan tautan QR sesi Panitia atau ID tugas yang tersedia.
           </p>
           <form
             onSubmit={(event) => {
@@ -2495,13 +2573,19 @@ function ScanTaskPage() {
                 setScanValue(event.target.value);
                 setScanError("");
               }}
-              placeholder="Contoh: pionering"
+              placeholder="Tempel tautan QR atau ID mata lomba"
             />
             <button className="button button-secondary" type="submit">
-              Buka tugas
+              Pindai / buka
               <ArrowRight aria-hidden="true" />
             </button>
           </form>
+          {scanSuccess ? (
+            <p className="notice" role="status">
+              <CheckCircle2 aria-hidden="true" />
+              {scanSuccess}
+            </p>
+          ) : null}
           {scanError ? (
             <p className="scan-task-error" role="alert">
               {scanError}
@@ -3967,9 +4051,19 @@ function RoleWorkspaceDashboard({
 }
 
 function CompanionRegistration({ notify }: { notify: Notify }) {
-  const { data, isConnected, profile, refreshWorkspace } = useWorkspace();
+  const {
+    data,
+    isConnected,
+    profile,
+    refreshWorkspace,
+    setCompetitionRoster,
+  } = useWorkspace();
   const [fullName, setFullName] = React.useState("");
   const [creating, setCreating] = React.useState(false);
+  const [rosterDrafts, setRosterDrafts] = React.useState<
+    Record<string, string[]>
+  >({});
+  const [savingRosterId, setSavingRosterId] = React.useState("");
   const [credentials, setCredentials] = React.useState<
     Array<{ fullName: string; loginId: string; password: string }>
   >([]);
@@ -3980,6 +4074,32 @@ function CompanionRegistration({ notify }: { notify: Notify }) {
     (participant) => participant.teamId === team?.id,
   );
   const school = data.schools.find((item) => item.id === profile?.school_id);
+
+  const saveRoster = async (
+    competitionId: string,
+    participantIds: string[],
+  ) => {
+    if (!team) return;
+    setSavingRosterId(competitionId);
+    try {
+      await setCompetitionRoster(competitionId, team.id, participantIds);
+      setRosterDrafts((drafts) => ({
+        ...drafts,
+        [competitionId]: participantIds,
+      }));
+      notify("Plotting peserta lomba berhasil disimpan.");
+    } catch (error) {
+      console.error("Gagal menyimpan plotting peserta lomba.", error);
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Plotting peserta lomba gagal disimpan.",
+        true,
+      );
+    } finally {
+      setSavingRosterId("");
+    }
+  };
 
   const registerParticipant = async (
     event: React.FormEvent<HTMLFormElement>,
@@ -4140,6 +4260,136 @@ function CompanionRegistration({ notify }: { notify: Notify }) {
                 <strong>Belum ada peserta</strong>
               </div>
             )}
+          </section>
+
+          <section className="panel panel-pad" style={{ marginTop: 18 }}>
+            <SectionHeading
+              title="Plotting peserta per mata lomba"
+              detail="Pilih peserta yang berhak mengikuti setiap lomba. Plotting dikunci setelah Panitia memulai sesi."
+            />
+            {!isConnected ? (
+              <div className="notice" role="note">
+                <CircleHelp aria-hidden="true" />
+                <p>
+                  Plotting peserta tersedia setelah aplikasi terhubung ke
+                  Supabase.
+                </p>
+              </div>
+            ) : null}
+            <div className="competition-list">
+              {data.competitions.map((competition) => {
+                const eligibleParticipants = participants.filter(
+                  (participant) =>
+                    !competition.pinruOnly || participant.isPinru,
+                );
+                const assignedIds =
+                  rosterDrafts[competition.id] ??
+                  data.competitionParticipants
+                    .filter(
+                      (entry) =>
+                        entry.competitionId === competition.id &&
+                        entry.teamId === team.id,
+                    )
+                    .map((entry) => entry.userId);
+                const sessionExists = data.competitionSessions.some(
+                  (competitionSession) =>
+                    competitionSession.competitionId === competition.id,
+                );
+                const complete =
+                  assignedIds.length === competition.participantsPerTeam;
+
+                return (
+                  <article className="competition-item" key={competition.id}>
+                    <div className="competition-item-summary">
+                      <div className="activity-copy">
+                        <strong>{competition.title}</strong>
+                        <span>
+                          {assignedIds.length}/{competition.participantsPerTeam}{" "}
+                          peserta
+                          {competition.pinruOnly ? " · Pinru wajib" : ""}
+                        </span>
+                      </div>
+                      <span
+                        className={`status-pill${sessionExists ? " is-approved" : ""}`}
+                      >
+                        {sessionExists ? "Plotting dikunci" : "Belum dimulai"}
+                      </span>
+                    </div>
+                    <fieldset
+                      className="form-stack"
+                      disabled={sessionExists || !isConnected}
+                    >
+                      <legend className="field-label">
+                        Peserta yang ditugaskan
+                      </legend>
+                      {eligibleParticipants.length ? (
+                        eligibleParticipants.map((participant) => (
+                          <label
+                            className="activity-row"
+                            key={participant.id}
+                          >
+                            <span className="activity-copy">
+                              <strong>{participant.name}</strong>
+                              <span>
+                                {participant.isPinru ? "Pinru" : "Anggota regu"}
+                              </span>
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={assignedIds.includes(participant.id)}
+                              onChange={(event) =>
+                                setRosterDrafts((drafts) => ({
+                                  ...drafts,
+                                  [competition.id]: event.target.checked
+                                    ? [...assignedIds, participant.id]
+                                    : assignedIds.filter(
+                                        (id) => id !== participant.id,
+                                      ),
+                                }))
+                              }
+                            />
+                          </label>
+                        ))
+                      ) : (
+                        <p className="field-hint">
+                          {competition.pinruOnly
+                            ? "Regu ini belum memiliki Pinru. Minta Operator menetapkan Pinru terlebih dahulu."
+                            : "Belum ada peserta pada regu ini."}
+                        </p>
+                      )}
+                    </fieldset>
+                    <div className="competition-item-actions">
+                      <span
+                        className={
+                          complete ? "status-pill is-approved" : "field-hint"
+                        }
+                      >
+                        {complete
+                          ? "Kuota terpenuhi"
+                          : `Pilih tepat ${competition.participantsPerTeam} peserta`}
+                      </span>
+                      <button
+                        className="button button-small"
+                        type="button"
+                        disabled={
+                          !isConnected ||
+                          sessionExists ||
+                          !complete ||
+                          savingRosterId === competition.id
+                        }
+                        onClick={() =>
+                          void saveRoster(competition.id, assignedIds)
+                        }
+                      >
+                        {savingRosterId === competition.id
+                          ? "Menyimpan…"
+                          : "Simpan plotting"}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </section>
         </>
       )}
@@ -5228,7 +5478,7 @@ function OperatorScores({ notify }: { notify: Notify }) {
                                   score.criterionScores?.[criterion.id];
                                 return value === undefined
                                   ? null
-                                  : `${criterion.name}: ${value}`;
+                                  : `${criterion.name}: ${value}/${criterion.weight}`;
                               })
                               .filter(Boolean)
                               .join(" · ")}
@@ -5582,8 +5832,9 @@ function JuryScoring({ notify }: { notify: Notify }) {
     judgeCompetitions.length === 0 &&
     assignedCompetitions.some((competition) => competition.taskType === "cbt");
   const [competitionId, setCompetitionId] = React.useState(
-    judgeCompetitions[0]?.id ?? "",
+    "",
   );
+  const [selectedTeamId, setSelectedTeamId] = React.useState("");
   const [scoreDrafts, setScoreDrafts] = React.useState<
     Record<
       string,
@@ -5595,12 +5846,32 @@ function JuryScoring({ notify }: { notify: Notify }) {
     >
   >({});
   React.useEffect(() => {
-    if (!judgeCompetitions.some((item) => item.id === competitionId)) {
-      setCompetitionId(judgeCompetitions[0]?.id ?? "");
+    if (
+      competitionId &&
+      !judgeCompetitions.some((item) => item.id === competitionId)
+    ) {
+      setCompetitionId("");
+      setSelectedTeamId("");
       setScoreDrafts({});
     }
   }, [competitionId, judgeCompetitions]);
   const competition = judgeCompetitions.find((item) => item.id === competitionId);
+  const availableTeams = competition
+    ? data.teams.filter(
+        (team) =>
+          !isConnected ||
+          data.competitionCheckins.some(
+            (checkin) =>
+              checkin.competitionId === competition.id &&
+              checkin.teamId === team.id,
+          ),
+      )
+    : [];
+  React.useEffect(() => {
+    if (!availableTeams.some((team) => team.id === selectedTeamId)) {
+      setSelectedTeamId(availableTeams[0]?.id ?? "");
+    }
+  }, [availableTeams, selectedTeamId]);
 
   const draftFor = (teamId: string) => {
     const saved = getJudgeScore(
@@ -5664,9 +5935,12 @@ function JuryScoring({ notify }: { notify: Notify }) {
           draft.criterionScores[criterion.id] === "" ||
           !Number.isFinite(score) ||
           score < 0 ||
-          score > 100
+          score > criterion.weight
         ) {
-          notify(`Masukkan nilai 0–100 untuk kriteria “${criterion.name}”.`, true);
+          notify(
+            `Nilai “${criterion.name}” harus antara 0–${criterion.weight}.`,
+            true,
+          );
           return;
         }
         criterionScores[criterion.id] = score;
@@ -5746,29 +6020,91 @@ function JuryScoring({ notify }: { notify: Notify }) {
     );
   }
 
+  if (!competitionId) {
+    return (
+      <>
+        <PageHeading
+          title="Input nilai"
+          description="Pilih mata lomba yang menjadi penugasan Anda."
+        />
+        <section className="panel panel-pad">
+          <SectionHeading
+            title="Mata lomba yang ditugaskan"
+            detail={`${judgeCompetitions.length} penugasan`}
+          />
+          <div className="competition-list">
+            {judgeCompetitions.map((item) => {
+              const openTeamCount = isConnected
+                ? data.competitionCheckins.filter(
+                    (checkin) => checkin.competitionId === item.id,
+                  ).length
+                : data.teams.length;
+              return (
+                <button
+                  className="competition-item"
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setCompetitionId(item.id);
+                    setSelectedTeamId("");
+                    setScoreDrafts({});
+                  }}
+                >
+                  <span className="competition-item-summary">
+                    <span className="activity-copy">
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                    </span>
+                    <span className="role-chip">
+                      {openTeamCount} regu siap dinilai
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeading
         title="Input nilai"
-        description="Simpan draf atau kirim hasil penilaian regu ke operator."
+        description="Pilih regu yang sudah membuka akses melalui scan QR, lalu isi nilai sesuai bobot kriteria."
       />
       <section className="panel panel-pad">
         <div className="filter-row">
-          <label className="field-label" htmlFor="jury-competition">
-            Pos / mata lomba
-          </label>
-          <select
-            id="jury-competition"
-            className="filter-select"
-            value={competitionId}
-            onChange={(event) => {
-              setCompetitionId(event.target.value);
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            onClick={() => {
+              setCompetitionId("");
+              setSelectedTeamId("");
               setScoreDrafts({});
             }}
           >
-            {judgeCompetitions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
+            <ArrowLeft aria-hidden="true" />
+            Daftar mata lomba
+          </button>
+          <span className="role-chip">{competition?.title}</span>
+          <label className="field-label" htmlFor="jury-team">
+            Regu yang sudah scan
+          </label>
+          <select
+            id="jury-team"
+            className="filter-select"
+            value={selectedTeamId}
+            onChange={(event) => setSelectedTeamId(event.target.value)}
+            disabled={!availableTeams.length}
+          >
+            {!availableTeams.length ? (
+              <option value="">Menunggu regu scan QR</option>
+            ) : null}
+            {availableTeams.map((team) => (
+              <option key={team.id} value={team.id}>
+                Regu {team.name} · {team.category}
               </option>
             ))}
           </select>
@@ -5781,164 +6117,196 @@ function JuryScoring({ notify }: { notify: Notify }) {
         <div className="notice" role="note">
           <CircleHelp aria-hidden="true" />
           <p>
-            Nilai tiap kriteria dijumlahkan menjadi akumulasi nilai juri.
-            Setelah disetujui operator, nilai terkunci untuk juri.
+            Batas nilai setiap kriteria mengikuti bobot yang ditentukan Operator.
+            Total penilaian tiap Juri maksimal 100. Setelah disetujui Operator,
+            nilai terkunci dan dijumlahkan untuk hasil akhir regu.
           </p>
         </div>
-        <div className="table-scroll" style={{ marginTop: 14 }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Regu peserta</th>
-                {competition?.criteria.length ? (
-                  competition.criteria.map((criterion) => (
-                    <th key={criterion.id}>{criterion.name} (0–100)</th>
-                  ))
-                ) : (
-                  <th>Nilai (0–100)</th>
-                )}
-                <th className="numeric">Akumulasi</th>
-                <th>Catatan evaluasi</th>
-                <th>Status</th>
-                <th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.teams.map((team) => {
-                const saved = getJudgeScore(
-                  data.scores,
-                  team.id,
-                  competitionId,
-                  currentUserId,
-                  isConnected,
-                );
-                const draft = draftFor(team.id);
-                const disabled = saved?.status === "approved";
-                const enteredScores = competition?.criteria.map(
-                  (criterion) => draft.criterionScores[criterion.id],
-                );
-                const total = enteredScores?.every((score) => score !== "")
-                  ? Math.round(
-                      enteredScores.reduce(
-                        (sum, score) => sum + Number(score),
-                        0,
-                      ) * 100,
-                    ) / 100
-                  : null;
-                return (
-                  <tr key={team.id}>
-                    <td>
-                      <span className="table-primary">{team.name}</span>
-                      <span className="table-secondary">{team.category}</span>
-                    </td>
-                    {competition?.criteria.length ? (
-                      competition.criteria.map((criterion) => (
-                        <td key={criterion.id}>
+        {availableTeams.length ? (
+          <div className="table-scroll" style={{ marginTop: 14 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Regu peserta</th>
+                  {competition?.criteria.length ? (
+                    competition.criteria.map((criterion) => (
+                      <th key={criterion.id}>
+                        {criterion.name} (maks. {criterion.weight})
+                      </th>
+                    ))
+                  ) : (
+                    <th>Nilai (0–100)</th>
+                  )}
+                  <th className="numeric">Akumulasi</th>
+                  <th>Catatan evaluasi</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {availableTeams
+                  .filter((team) => team.id === selectedTeamId)
+                  .map((team) => {
+                    const saved = getJudgeScore(
+                      data.scores,
+                      team.id,
+                      competitionId,
+                      currentUserId,
+                      isConnected,
+                    );
+                    const draft = draftFor(team.id);
+                    const disabled = saved?.status === "approved";
+                    const enteredScores = competition?.criteria.map(
+                      (criterion) => draft.criterionScores[criterion.id],
+                    );
+                    const total = enteredScores?.every((score) => score !== "")
+                      ? Math.round(
+                          enteredScores.reduce(
+                            (sum, score) => sum + Number(score),
+                            0,
+                          ) * 100,
+                        ) / 100
+                      : null;
+                    return (
+                      <tr key={team.id}>
+                        <td>
+                          <span className="table-primary">{team.name}</span>
+                          <span className="table-secondary">
+                            {team.category}
+                          </span>
+                        </td>
+                        {competition?.criteria.length ? (
+                          competition.criteria.map((criterion) => (
+                            <td key={criterion.id}>
+                              <label
+                                className="sr-only"
+                                htmlFor={`score-${team.id}-${criterion.id}`}
+                              >
+                                Nilai {criterion.name} untuk regu {team.name}
+                              </label>
+                              <input
+                                id={`score-${team.id}-${criterion.id}`}
+                                className="score-input"
+                                type="number"
+                                min="0"
+                                max={criterion.weight}
+                                step="0.1"
+                                inputMode="decimal"
+                                value={
+                                  draft.criterionScores[criterion.id] ?? ""
+                                }
+                                disabled={disabled}
+                                onChange={(event) =>
+                                  updateDraft(
+                                    team.id,
+                                    "criterionScore",
+                                    event.target.value,
+                                    criterion.id,
+                                  )
+                                }
+                              />
+                            </td>
+                          ))
+                        ) : (
+                          <td>
+                            <label
+                              className="sr-only"
+                              htmlFor={`score-${team.id}`}
+                            >
+                              Nilai regu {team.name}
+                            </label>
+                            <input
+                              id={`score-${team.id}`}
+                              className="score-input"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="1"
+                              inputMode="decimal"
+                              value={draft.score}
+                              disabled={disabled}
+                              onChange={(event) =>
+                                updateDraft(team.id, "score", event.target.value)
+                              }
+                            />
+                          </td>
+                        )}
+                        <td className="numeric">
+                          <strong>
+                            {competition?.criteria.length
+                              ? (total ?? "—")
+                              : draft.score || "—"}
+                          </strong>
+                          {competition?.criteria.length ? (
+                            <span className="table-secondary">poin</span>
+                          ) : null}
+                        </td>
+                        <td>
                           <label
                             className="sr-only"
-                            htmlFor={`score-${team.id}-${criterion.id}`}
+                            htmlFor={`feedback-${team.id}`}
                           >
-                            Nilai {criterion.name} untuk regu {team.name}
+                            Catatan evaluasi {team.name}
                           </label>
                           <input
-                            id={`score-${team.id}-${criterion.id}`}
-                            className="score-input"
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            inputMode="decimal"
-                            value={draft.criterionScores[criterion.id] ?? ""}
+                            id={`feedback-${team.id}`}
+                            className="field"
+                            value={draft.feedback}
+                            placeholder="Catatan untuk regu"
                             disabled={disabled}
                             onChange={(event) =>
                               updateDraft(
                                 team.id,
-                                "criterionScore",
+                                "feedback",
                                 event.target.value,
-                                criterion.id,
                               )
                             }
                           />
                         </td>
-                      ))
-                    ) : (
-                      <td>
-                        <label className="sr-only" htmlFor={`score-${team.id}`}>
-                          Nilai regu {team.name}
-                        </label>
-                        <input
-                          id={`score-${team.id}`}
-                          className="score-input"
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="1"
-                          inputMode="decimal"
-                          value={draft.score}
-                          disabled={disabled}
-                          onChange={(event) =>
-                            updateDraft(team.id, "score", event.target.value)
-                          }
-                        />
-                      </td>
-                    )}
-                    <td className="numeric">
-                      <strong>
-                        {competition?.criteria.length
-                          ? (total ?? "—")
-                          : draft.score || "—"}
-                      </strong>
-                      {competition?.criteria.length ? (
-                        <span className="table-secondary">poin</span>
-                      ) : null}
-                    </td>
-                    <td>
-                      <label className="sr-only" htmlFor={`feedback-${team.id}`}>
-                        Catatan evaluasi {team.name}
-                      </label>
-                      <input
-                        id={`feedback-${team.id}`}
-                        className="field"
-                        value={draft.feedback}
-                        placeholder="Catatan untuk regu"
-                        disabled={disabled}
-                        onChange={(event) =>
-                          updateDraft(team.id, "feedback", event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      {saved ? (
-                        <StatusPill status={saved.status} />
-                      ) : (
-                        <StatusPill status="draft" />
-                      )}
-                    </td>
-                    <td>
-                      <div className="table-actions">
-                        <button
-                          className="button button-secondary button-small"
-                          disabled={disabled}
-                          onClick={() => void save(team.id, "draft")}
-                        >
-                          Simpan
-                        </button>
-                        <button
-                          className="button button-small"
-                          disabled={disabled}
-                          onClick={() => void save(team.id, "pending_review")}
-                        >
-                          <Send aria-hidden="true" />
-                          Kirim
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        <td>
+                          {saved ? (
+                            <StatusPill status={saved.status} />
+                          ) : (
+                            <StatusPill status="draft" />
+                          )}
+                        </td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="button button-secondary button-small"
+                              disabled={disabled}
+                              onClick={() => void save(team.id, "draft")}
+                            >
+                              Simpan
+                            </button>
+                            <button
+                              className="button button-small"
+                              disabled={disabled}
+                              onClick={() =>
+                                void save(team.id, "pending_review")
+                              }
+                            >
+                              <Send aria-hidden="true" />
+                              Kirim
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state" style={{ marginTop: 14 }}>
+            <QrCode aria-hidden="true" />
+            <strong>Belum ada regu yang scan</strong>
+            <p>
+              Regu akan muncul di sini setelah peserta yang diplot memindai QR
+              sesi dari Panitia.
+            </p>
+          </div>
+        )}
       </section>
     </>
   );
@@ -5991,7 +6359,12 @@ function CompetitionWorkspace({
   const [competitionId, setCompetitionId] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [criteria, setCriteria] = React.useState([""]);
+  const [participantsPerTeam, setParticipantsPerTeam] =
+    React.useState("1");
+  const [pinruOnly, setPinruOnly] = React.useState(false);
+  const [criteria, setCriteria] = React.useState([
+    { id: "", name: "", weight: "" },
+  ]);
   const [selectedPanitia, setSelectedPanitia] = React.useState<
     Record<string, string>
   >({});
@@ -6000,7 +6373,9 @@ function CompetitionWorkspace({
     title: string;
     description: string;
     taskType: Competition["taskType"];
-    criteria: string[];
+    participantsPerTeam: string;
+    pinruOnly: boolean;
+    criteria: Array<{ id: string; name: string; weight: string }>;
   } | null>(null);
   const [taskType, setTaskType] =
     React.useState<Competition["taskType"]>("live");
@@ -6076,7 +6451,18 @@ function CompetitionWorkspace({
           onSubmit={(event) => {
             event.preventDefault();
             const names =
-              taskType === "cbt" ? [] : criteria.map((name) => name.trim());
+              taskType === "cbt"
+                ? []
+                : criteria.map((criterion) => criterion.name.trim());
+            const weights =
+              taskType === "cbt"
+                ? []
+                : criteria.map((criterion) => Number(criterion.weight));
+            const quota = Number(participantsPerTeam);
+            if (!Number.isInteger(quota) || quota < 1) {
+              notify("Jumlah peserta per regu harus berupa bilangan bulat positif.", true);
+              return;
+            }
             if (taskType !== "cbt" && names.some((name) => !name)) {
               notify("Lengkapi semua kriteria penilaian.", true);
               return;
@@ -6092,23 +6478,44 @@ function CompetitionWorkspace({
               notify("Nama kriteria penilaian tidak boleh duplikat.", true);
               return;
             }
+            if (
+              taskType !== "cbt" &&
+              (weights.some(
+                (weight, index) =>
+                  criteria[index].weight.trim() === "" ||
+                  !Number.isFinite(weight) ||
+                  weight < 0 ||
+                  weight > 100,
+              ) ||
+                Math.round(weights.reduce((sum, weight) => sum + weight, 0) * 100) /
+                  100 !==
+                  100)
+            ) {
+              notify("Bobot semua kriteria harus berjumlah tepat 100.", true);
+              return;
+            }
             setCreating(true);
             void createCompetition({
               id: competitionId,
               title: title.trim(),
               description: description.trim(),
               taskType,
-              criteria: names.map((name) => ({
+              criteria: names.map((name, index) => ({
                 id: crypto.randomUUID(),
                 name,
+                weight: weights[index],
               })),
+              participantsPerTeam: quota,
+              pinruOnly,
               isActive: false,
             })
               .then(() => {
                 setCompetitionId("");
                 setTitle("");
                 setDescription("");
-                setCriteria([""]);
+                setParticipantsPerTeam("1");
+                setPinruOnly(false);
+                setCriteria([{ id: "", name: "", weight: "" }]);
                 notify("Mata lomba berhasil ditambahkan dalam status belum dirilis.");
               })
               .catch((error: unknown) => {
@@ -6161,6 +6568,28 @@ function CompetitionWorkspace({
                 onChange={(event) => setDescription(event.target.value)}
               />
             </label>
+            <label>
+              <span className="field-label">Peserta per regu</span>
+              <input
+                className="field"
+                type="number"
+                min="1"
+                step="1"
+                value={participantsPerTeam}
+                onChange={(event) =>
+                  setParticipantsPerTeam(event.target.value)
+                }
+                required
+              />
+            </label>
+            <label className="form-check">
+              <input
+                type="checkbox"
+                checked={pinruOnly}
+                onChange={(event) => setPinruOnly(event.target.checked)}
+              />
+              <span>Hanya Pinru yang boleh diplot</span>
+            </label>
           </div>
           {taskType === "cbt" ? (
             <p className="notice" role="note">
@@ -6171,8 +6600,8 @@ function CompetitionWorkspace({
             <fieldset className="form-stack criteria-editor">
               <legend className="field-label">Kriteria penilaian</legend>
               <p className="field-hint">
-                Juri memberi nilai 0–100 untuk setiap kriteria. Nilai akhir juri
-                adalah jumlah semua kriteria.
+                Atur batas poin tiap kriteria. Jumlah bobot harus 100; nilai
+                Juri per kriteria tidak boleh melebihi bobotnya.
               </p>
               {criteria.map((criterion, index) => (
               <div className="criteria-editor-row" key={index}>
@@ -6180,16 +6609,40 @@ function CompetitionWorkspace({
                   <span className="field-label">Kriteria {index + 1}</span>
                   <input
                     className="field"
-                    value={criterion}
+                    value={criterion.name}
                     maxLength={120}
                     onChange={(event) =>
                       setCriteria((current) =>
-                        current.map((name, currentIndex) =>
-                          currentIndex === index ? event.target.value : name,
+                        current.map((item, currentIndex) =>
+                          currentIndex === index
+                            ? { ...item, name: event.target.value }
+                            : item,
                         ),
                       )
                     }
                     placeholder="Contoh: Kerapian"
+                    required
+                  />
+                </label>
+                <label>
+                  <span className="field-label">Bobot maksimum</span>
+                  <input
+                    className="field"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={criterion.weight}
+                    onChange={(event) =>
+                      setCriteria((current) =>
+                        current.map((item, currentIndex) =>
+                          currentIndex === index
+                            ? { ...item, weight: event.target.value }
+                            : item,
+                        ),
+                      )
+                    }
                     required
                   />
                 </label>
@@ -6212,7 +6665,12 @@ function CompetitionWorkspace({
               <button
                 className="button button-secondary button-small"
                 type="button"
-                onClick={() => setCriteria((current) => [...current, ""])}
+                onClick={() =>
+                  setCriteria((current) => [
+                    ...current,
+                    { id: "", name: "", weight: "" },
+                  ])
+                }
               >
                 <Plus aria-hidden="true" />
                 Tambah kriteria
@@ -6250,12 +6708,17 @@ function CompetitionWorkspace({
                             : "Unggah"}
                       </span>
                       <span>
+                        {competition.participantsPerTeam} peserta per regu ·{" "}
+                        {competition.pinruOnly ? "Pinru saja · " : ""}
                         {competition.taskType === "cbt"
                           ? `${data.cbtQuestions.filter((question) => question.competitionId === competition.id).length} soal tersimpan`
                           : `Kriteria: ${
                               competition.criteria.length
                                 ? competition.criteria
-                                    .map((criterion) => criterion.name)
+                                    .map(
+                                      (criterion) =>
+                                        `${criterion.name} (${criterion.weight} poin)`,
+                                    )
                                     .join(", ")
                                 : "Belum diatur"
                             }`}
@@ -6347,8 +6810,15 @@ function CompetitionWorkspace({
                                 title: competition.title,
                                 description: competition.description,
                                 taskType: competition.taskType,
+                                participantsPerTeam: String(
+                                  competition.participantsPerTeam,
+                                ),
+                                pinruOnly: competition.pinruOnly,
                                 criteria: competition.criteria.map(
-                                  (criterion) => criterion.name,
+                                  (criterion) => ({
+                                    ...criterion,
+                                    weight: String(criterion.weight),
+                                  }),
                                 ),
                               },
                         )
@@ -6402,14 +6872,27 @@ function CompetitionWorkspace({
                       className="competition-editor"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        const names = editingCompetition.criteria.map((name) =>
-                          name.trim(),
+                        const names = editingCompetition.criteria.map(
+                          (criterion) => criterion.name.trim(),
+                        );
+                        const weights = editingCompetition.criteria.map(
+                          (criterion) => Number(criterion.weight),
+                        );
+                        const quota = Number(
+                          editingCompetition.participantsPerTeam,
                         );
                         if (
                           !editingCompetition.title.trim() ||
                           editingCompetition.title.trim().length > 150
                         ) {
                           notify("Nama mata lomba harus berisi 1–150 karakter.", true);
+                          return;
+                        }
+                        if (!Number.isInteger(quota) || quota < 1) {
+                          notify(
+                            "Jumlah peserta per regu harus berupa bilangan bulat positif.",
+                            true,
+                          );
                           return;
                         }
                         if (
@@ -6437,20 +6920,47 @@ function CompetitionWorkspace({
                           );
                           return;
                         }
+                        if (
+                          !criteriaLocked &&
+                          (weights.some(
+                            (weight, index) =>
+                              editingCompetition.criteria[index].weight.trim() ===
+                                "" ||
+                              !Number.isFinite(weight) ||
+                              weight < 0 ||
+                              weight > 100,
+                          ) ||
+                            Math.round(
+                              weights.reduce((sum, weight) => sum + weight, 0) *
+                                100,
+                            ) /
+                              100 !==
+                              100)
+                        ) {
+                          notify(
+                            "Bobot semua kriteria harus berjumlah tepat 100.",
+                            true,
+                          );
+                          return;
+                        }
 
                         setSavingCompetition(true);
                         void updateCompetition(competition.id, {
                           title: editingCompetition.title.trim(),
                           description: editingCompetition.description.trim(),
                           taskType: editingCompetition.taskType,
+                          participantsPerTeam: quota,
+                          pinruOnly: editingCompetition.pinruOnly,
                           criteria:
                             editingCompetition.taskType === "cbt"
                               ? []
                               : criteriaLocked
                                 ? competition.criteria
-                                : names.map((name) => ({
-                                    id: crypto.randomUUID(),
-                                    name,
+                                : editingCompetition.criteria.map(
+                                    (criterion, index) => ({
+                                    id: criterion.id || crypto.randomUUID(),
+                                    name: names[index],
+                                    weight: weights[index],
                                   })),
                         })
                           .then(() => {
@@ -6520,6 +7030,44 @@ function CompetitionWorkspace({
                             }
                           />
                         </label>
+                        <label>
+                          <span className="field-label">Peserta per regu</span>
+                          <input
+                            className="field"
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={editingCompetition.participantsPerTeam}
+                            required
+                            onChange={(event) =>
+                              setEditingCompetition((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      participantsPerTeam: event.target.value,
+                                    }
+                                  : current,
+                              )
+                            }
+                          />
+                        </label>
+                        <label className="field-label">
+                          <input
+                            type="checkbox"
+                            checked={editingCompetition.pinruOnly}
+                            onChange={(event) =>
+                              setEditingCompetition((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      pinruOnly: event.target.checked,
+                                    }
+                                  : current,
+                              )
+                            }
+                          />{" "}
+                          Hanya Pinru yang boleh diplot
+                        </label>
                       </div>
                       {editingCompetition.taskType === "cbt" ? (
                         <p className="field-hint">
@@ -6542,7 +7090,8 @@ function CompetitionWorkspace({
                             </p>
                           ) : (
                             <p className="field-hint">
-                              Juri memberi nilai 0–100 untuk setiap kriteria.
+                              Bobot maksimum semua kriteria harus berjumlah
+                              tepat 100 poin.
                             </p>
                           )}
                           {editingCompetition.criteria.map((criterion, index) => (
@@ -6555,17 +7104,53 @@ function CompetitionWorkspace({
                                 className="field"
                                 maxLength={120}
                                 required={!criteriaLocked}
-                                value={criterion}
+                                value={criterion.name}
                                 onChange={(event) =>
                                   setEditingCompetition((current) =>
                                     current
                                       ? {
                                           ...current,
                                           criteria: current.criteria.map(
-                                            (name, currentIndex) =>
+                                            (item, currentIndex) =>
                                               currentIndex === index
-                                                ? event.target.value
-                                                : name,
+                                                ? {
+                                                    ...item,
+                                                    name: event.target.value,
+                                                  }
+                                                : item,
+                                          ),
+                                        }
+                                      : current,
+                                  )
+                                }
+                              />
+                            </label>
+                            <label>
+                              <span className="field-label">
+                                Bobot maksimum
+                              </span>
+                              <input
+                                className="field"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                inputMode="decimal"
+                                required={!criteriaLocked}
+                                value={criterion.weight}
+                                onChange={(event) =>
+                                  setEditingCompetition((current) =>
+                                    current
+                                      ? {
+                                          ...current,
+                                          criteria: current.criteria.map(
+                                            (item, currentIndex) =>
+                                              currentIndex === index
+                                                ? {
+                                                    ...item,
+                                                    weight: event.target.value,
+                                                  }
+                                                : item,
                                           ),
                                         }
                                       : current,
@@ -6604,7 +7189,10 @@ function CompetitionWorkspace({
                                 current
                                   ? {
                                       ...current,
-                                      criteria: [...current.criteria, ""],
+                                      criteria: [
+                                        ...current.criteria,
+                                        { id: "", name: "", weight: "" },
+                                      ],
                                     }
                                   : current,
                               )
@@ -8099,97 +8687,263 @@ function TeamManagement({ notify }: { notify: Notify }) {
 }
 
 function EventCoordination({ notify }: { notify: Notify }) {
-      const {
-        data,
-        setAttendance,
-        setCompetitionActive,
-        isConnected,
-        currentUserId,
-      } = useWorkspace();
-      const assignedCompetitions = isConnected
-        ? data.competitions.filter((item) =>
-            data.panitiaAssignments.some(
-              (assignment) =>
-                assignment.panitiaId === currentUserId &&
-                assignment.competitionId === item.id,
-            ),
-          )
-        : data.competitions;
-      const [competitionId, setCompetitionId] = React.useState(
-        assignedCompetitions[0]?.id ?? "",
-      );
-      const [updatingCompetition, setUpdatingCompetition] =
-        React.useState(false);
-      React.useEffect(() => {
-        if (!assignedCompetitions.some((item) => item.id === competitionId)) {
-          setCompetitionId(assignedCompetitions[0]?.id ?? "");
-        }
-      }, [assignedCompetitions, competitionId]);
-      const competition = assignedCompetitions.find(
-        (item) => item.id === competitionId,
-      );
-      const attendedCount = data.teams.filter(
-        (team) => data.attendance[`${team.id}:${competitionId}`],
-      ).length;
-      const updateCompetitionState = async () => {
-        if (
-          !competition ||
-          (!competition.isActive &&
-            competition.taskType === "cbt" &&
-            !competition.currentQuestionSetId)
-        ) {
-          return;
-        }
-        setUpdatingCompetition(true);
-        try {
-          await setCompetitionActive(competition.id, !competition.isActive);
-          notify(
-            competition.isActive
-              ? `${competition.title} dihentikan.`
-              : `${competition.title} dirilis untuk peserta.`,
-          );
-        } catch (error) {
-          console.error("Gagal mengubah status mata lomba.", error);
-          notify(
-            error instanceof Error
-              ? error.message
-              : "Status mata lomba gagal disimpan.",
-            true,
-          );
-        } finally {
-          setUpdatingCompetition(false);
-        }
-      };
-      const toggleAttendance = async (
-        teamId: string,
-        present: boolean,
-        teamName: string,
-      ) => {
-        try {
-          await setAttendance(teamId, competitionId, !present);
-        } catch (error) {
-          console.error("Gagal menyimpan kehadiran regu.", error);
-          notify(`Kehadiran Regu ${teamName} gagal disimpan.`, true);
-        }
-      };
+  const {
+    data,
+    setAttendance,
+    isConnected,
+    currentUserId,
+    startCompetitionSession,
+    endCompetitionSession,
+  } = useWorkspace();
+  const assignedCompetitions = isConnected
+    ? data.competitions.filter((item) =>
+        data.panitiaAssignments.some(
+          (assignment) =>
+            assignment.panitiaId === currentUserId &&
+            assignment.competitionId === item.id,
+        ),
+      )
+    : data.competitions;
+  const [competitionId, setCompetitionId] = React.useState(
+    assignedCompetitions[0]?.id ?? "",
+  );
+  const [startTarget, setStartTarget] = React.useState<Competition | null>(
+    null,
+  );
+  const [startingCompetitionId, setStartingCompetitionId] =
+    React.useState("");
+  const [endingCompetitionId, setEndingCompetitionId] = React.useState("");
+  const [qrDialog, setQrDialog] = React.useState<{
+    competitionId: string;
+    image: string;
+  } | null>(null);
 
-      return (
+  React.useEffect(() => {
+    if (!assignedCompetitions.some((item) => item.id === competitionId)) {
+      setCompetitionId(assignedCompetitions[0]?.id ?? "");
+    }
+  }, [assignedCompetitions, competitionId]);
+
+  const competition = assignedCompetitions.find(
+    (item) => item.id === competitionId,
+  );
+  const attendedCount = data.teams.filter(
+    (team) => data.attendance[`${team.id}:${competitionId}`],
+  ).length;
+  const getRosterState = (item: Competition) =>
+    data.teams.map((team) => {
+      const count = data.competitionParticipants.filter(
+        (participant) =>
+          participant.competitionId === item.id &&
+          participant.teamId === team.id,
+      ).length;
+      return { team, count };
+    });
+
+  const showQrDialog = async (item: Competition, sessionToken: string) => {
+    try {
+      const url = new URL("/scan-task", window.location.origin);
+      url.searchParams.set("session", sessionToken);
+      const image = await QRCode.toDataURL(url.toString(), {
+        width: 320,
+        margin: 2,
+        color: { dark: "#203c2e", light: "#ffffff" },
+      });
+      setQrDialog({ competitionId: item.id, image });
+    } catch (error) {
+      console.error("Gagal membuat QR sesi mata lomba.", error);
+      notify("QR mata lomba gagal dibuat.", true);
+    }
+  };
+
+  const startSession = async () => {
+    if (!startTarget) return;
+    const target = startTarget;
+    setStartingCompetitionId(target.id);
+    try {
+      const token = await startCompetitionSession(target.id);
+      setStartTarget(null);
+      await showQrDialog(target, token);
+      notify(`Sesi ${target.title} dimulai.`);
+    } catch (error) {
+      console.error("Gagal memulai sesi mata lomba.", error);
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Sesi mata lomba gagal dimulai.",
+        true,
+      );
+    } finally {
+      setStartingCompetitionId("");
+    }
+  };
+
+  const closeSession = async (item: Competition) => {
+    if (
+      !window.confirm(
+        `Akhiri sesi ${item.title}? QR tidak dapat digunakan lagi setelah sesi ditutup.`,
+      )
+    ) {
+      return;
+    }
+    setEndingCompetitionId(item.id);
+    try {
+      await endCompetitionSession(item.id);
+      setQrDialog((current) =>
+        current?.competitionId === item.id ? null : current,
+      );
+      notify(`Sesi ${item.title} ditutup.`);
+    } catch (error) {
+      console.error("Gagal menutup sesi mata lomba.", error);
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Sesi mata lomba gagal ditutup.",
+        true,
+      );
+    } finally {
+      setEndingCompetitionId("");
+    }
+  };
+
+  const toggleAttendance = async (
+    teamId: string,
+    present: boolean,
+    teamName: string,
+  ) => {
+    try {
+      await setAttendance(teamId, competitionId, !present);
+    } catch (error) {
+      console.error("Gagal menyimpan kehadiran regu.", error);
+      notify(`Kehadiran Regu ${teamName} gagal disimpan.`, true);
+    }
+  };
+
+  return (
+    <>
+      <PageHeading
+        title="Ruang kerja pos kegiatan"
+        description="Mulai sesi lomba yang ditugaskan, tampilkan QR bagi peserta, dan pantau kehadiran."
+      />
+      {!assignedCompetitions.length ? (
+        <div className="empty-state">
+          <CalendarCheck aria-hidden="true" />
+          <strong>Belum ada mata lomba yang ditugaskan</strong>
+          <p>Minta Operator menetapkan mata lomba untuk akun Panitia ini.</p>
+        </div>
+      ) : (
         <>
-          <PageHeading
-            title="Pos kegiatan"
-            description="Rilis instruksi Operator, catat kehadiran, dan pantau tugas pada penugasan Anda."
-          />
-          {!assignedCompetitions.length ? (
-            <div className="empty-state">
-              <CalendarCheck aria-hidden="true" />
-              <strong>Belum ada pos yang ditugaskan</strong>
-              <p>Minta Operator menetapkan pos kegiatan untuk akun Panitia ini.</p>
-            </div>
-          ) : (
           <section className="panel panel-pad">
+            <SectionHeading
+              title="Penugasan mata lomba"
+              detail="QR aktif sampai sesi ditutup oleh Panitia. Menutup dialog QR tidak mengakhiri sesi."
+            />
+            {!isConnected ? (
+              <div className="notice" role="note">
+                <CircleHelp aria-hidden="true" />
+                <p>
+                  Mulai sesi dan pemindaian QR memerlukan koneksi Supabase.
+                </p>
+              </div>
+            ) : null}
+            <div className="competition-list">
+              {assignedCompetitions.map((item) => {
+                const activeSession = data.competitionSessions.find(
+                  (entry) =>
+                    entry.competitionId === item.id && entry.endedAt === null,
+                );
+                const previousSession = data.competitionSessions.some(
+                  (entry) =>
+                    entry.competitionId === item.id && entry.endedAt !== null,
+                );
+                const rosterState = getRosterState(item);
+                const incompleteTeams = rosterState.filter(
+                  ({ count }) => count !== item.participantsPerTeam,
+                );
+                return (
+                  <article className="competition-item" key={item.id}>
+                    <div className="competition-item-summary">
+                      <div className="activity-copy">
+                        <strong>{item.title}</strong>
+                        <span>{item.description || item.id}</span>
+                        <span>
+                          {item.participantsPerTeam} peserta per regu
+                          {item.pinruOnly ? " · Pinru wajib" : ""}
+                        </span>
+                      </div>
+                      <span
+                        className={`status-pill${activeSession ? " is-approved" : ""}`}
+                      >
+                        {activeSession
+                          ? "Sesi berlangsung"
+                          : item.isActive
+                            ? previousSession
+                              ? "Sesi ditutup"
+                              : "Siap dimulai"
+                            : "Menunggu Operator merilis"}
+                      </span>
+                    </div>
+                    {item.isActive && incompleteTeams.length ? (
+                      <p className="field-hint">
+                        Belum dapat dimulai: plotting belum lengkap untuk{" "}
+                        {incompleteTeams.map(({ team }) => team.name).join(", ")}.
+                      </p>
+                    ) : null}
+                    <div className="competition-item-actions">
+                      {activeSession ? (
+                        <>
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={() =>
+                              void showQrDialog(item, activeSession.sessionToken)
+                            }
+                          >
+                            <QrCode aria-hidden="true" />
+                            Lihat QR
+                          </button>
+                          <button
+                            className="button button-danger button-small"
+                            type="button"
+                            disabled={endingCompetitionId === item.id}
+                            onClick={() => void closeSession(item)}
+                          >
+                            {endingCompetitionId === item.id
+                              ? "Menutup…"
+                              : "Tutup sesi"}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="button button-small"
+                          type="button"
+                          disabled={
+                            !isConnected ||
+                            !item.isActive ||
+                            incompleteTeams.length > 0 ||
+                            startingCompetitionId === item.id
+                          }
+                          onClick={() => setStartTarget(item)}
+                        >
+                          <Flag aria-hidden="true" />
+                          {startingCompetitionId === item.id
+                            ? "Memulai…"
+                            : previousSession
+                              ? "Mulai ulang"
+                              : "Mulai"}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel panel-pad" style={{ marginTop: 18 }}>
             <div className="filter-row">
               <label className="field-label" htmlFor="event-competition">
-                Pos / mata lomba
+                Mata lomba untuk kehadiran
               </label>
               <select
                 id="event-competition"
@@ -8197,56 +8951,20 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 value={competitionId}
                 onChange={(event) => setCompetitionId(event.target.value)}
               >
-                {data.competitions.map((item) => (
-                  assignedCompetitions.some((assigned) => assigned.id === item.id) ? (
+                {assignedCompetitions.map((item) => (
                   <option value={item.id} key={item.id}>
                     {item.title}
                   </option>
-                  ) : null
                 ))}
               </select>
-              {competition ? (
-                <button
-                  className={`button button-small${competition.isActive ? " button-secondary" : ""}`}
-                  type="button"
-                  disabled={
-                    updatingCompetition ||
-                    (!competition.isActive &&
-                      competition.taskType === "cbt" &&
-                      !competition.currentQuestionSetId)
-                  }
-                  title={
-                    competition.taskType === "cbt" &&
-                    !competition.currentQuestionSetId
-                      ? "Operator perlu menambahkan soal sebelum CBT dirilis."
-                      : undefined
-                  }
-                  onClick={() => void updateCompetitionState()}
-                >
-                  <Flag aria-hidden="true" />
-                  {updatingCompetition
-                    ? "Menyimpan…"
-                    : competition.isActive
-                      ? "Tugas dirilis"
-                      : "Rilis tugas"}
-                </button>
-              ) : null}
+              <span className="role-chip">
+                {attendedCount} dari {data.teams.length} regu hadir
+              </span>
             </div>
             <SectionHeading
               title={competition?.title ?? "Pilih mata lomba"}
-              detail={competition?.description}
-              action={
-                <span className="role-chip">
-                  {attendedCount} dari {data.teams.length} regu hadir
-                </span>
-              }
+              detail="Kehadiran tetap dicatat oleh Panitia pada mata lomba yang ditugaskan."
             />
-            {competition?.taskType === "cbt" &&
-            !competition.currentQuestionSetId ? (
-              <p className="field-hint">
-                Operator perlu menambahkan soal sebelum CBT dapat dirilis.
-              </p>
-            ) : null}
             {!isConnected ? (
               <div className="notice" role="note">
                 <CircleHelp aria-hidden="true" />
@@ -8299,10 +9017,90 @@ function EventCoordination({ notify }: { notify: Notify }) {
               })}
             </div>
           </section>
-          )}
         </>
-      );
-    }
+      )}
+      {startTarget ? (
+        <div
+          className="revision-dialog-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setStartTarget(null);
+          }}
+        >
+          <section
+            aria-labelledby="start-session-title"
+            aria-modal="true"
+            className="revision-dialog"
+            role="dialog"
+          >
+            <h2 id="start-session-title">Mulai sesi lomba?</h2>
+            <p>
+              Mulai sesi <strong>{startTarget.title}</strong> dan tampilkan QR
+              untuk peserta. Setelah dimulai, plotting peserta untuk lomba ini
+              akan terkunci.
+            </p>
+            <div className="revision-dialog-actions">
+              <button
+                className="button button-secondary"
+                type="button"
+                disabled={Boolean(startingCompetitionId)}
+                onClick={() => setStartTarget(null)}
+              >
+                Batal
+              </button>
+              <button
+                className="button"
+                type="button"
+                disabled={Boolean(startingCompetitionId)}
+                onClick={() => void startSession()}
+              >
+                <Flag aria-hidden="true" />
+                {startingCompetitionId ? "Memulai…" : "Mulai"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+      {qrDialog ? (
+        <div
+          className="revision-dialog-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setQrDialog(null);
+          }}
+        >
+          <section
+            aria-labelledby="session-qr-title"
+            aria-modal="true"
+            className="revision-dialog"
+            role="dialog"
+          >
+            <button
+              className="button button-secondary button-small"
+              type="button"
+              aria-label="Tutup pop-up QR"
+              onClick={() => setQrDialog(null)}
+            >
+              <X aria-hidden="true" />
+            </button>
+            <h2 id="session-qr-title">
+              QR {getCompetition(data, qrDialog.competitionId)?.title}
+            </h2>
+            <p>
+              Minta peserta yang diplot untuk memindai QR ini dari akun mereka.
+            </p>
+            <img
+              alt={`QR sesi ${getCompetition(data, qrDialog.competitionId)?.title ?? "mata lomba"}`}
+              height={320}
+              src={qrDialog.image}
+              width={320}
+            />
+          </section>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
     function SubmissionPage({
       competitionId,

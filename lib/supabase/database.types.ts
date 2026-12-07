@@ -31,10 +31,35 @@ export type Database = {
         task_type: Database["public"]["Enums"]["task_type"];
         max_score: number;
         criteria: Json;
+        participants_per_team: number;
+        pinru_only: boolean;
         is_active: boolean;
         current_question_set_id: string | null;
         created_at: string;
         updated_at: string;
+      }>;
+      competition_checkins: Table<{
+        competition_id: string;
+        team_id: string;
+        session_id: string;
+        scanned_by: string;
+        scanned_at: string;
+      }>;
+      competition_participants: Table<{
+        competition_id: string;
+        team_id: string;
+        user_id: string;
+        assigned_by: string | null;
+        assigned_at: string;
+      }>;
+      competition_sessions: Table<{
+        id: string;
+        competition_id: string;
+        session_token: string;
+        started_by: string;
+        started_at: string;
+        ended_by: string | null;
+        ended_at: string | null;
       }>;
       cbt_answer_keys: Table<{
         question_id: string;
@@ -204,6 +229,26 @@ export type Database = {
       set_competition_active: {
         Args: { target_competition_id: string; should_be_active: boolean };
         Returns: undefined;
+      };
+      set_competition_roster: {
+        Args: {
+          target_competition_id: string;
+          target_team_id: string;
+          target_participant_ids: string[];
+        };
+        Returns: undefined;
+      };
+      start_competition_session: {
+        Args: { target_competition_id: string };
+        Returns: Json;
+      };
+      end_competition_session: {
+        Args: { target_competition_id: string };
+        Returns: undefined;
+      };
+      check_in_competition: {
+        Args: { target_session_token: string };
+        Returns: Json;
       };
       save_competition_questions: {
         Args: { target_competition_id: string; question_set: Json };

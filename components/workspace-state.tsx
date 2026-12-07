@@ -31,6 +31,7 @@ export type TaskType = "cbt" | "upload" | "live";
 export interface ScoringCriterion {
   id: string;
   name: string;
+  weight: number;
 }
 
 export interface Competition {
@@ -39,6 +40,8 @@ export interface Competition {
   description: string;
   taskType: TaskType;
   criteria: ScoringCriterion[];
+  participantsPerTeam: number;
+  pinruOnly: boolean;
   isActive: boolean;
   currentQuestionSetId: string | null;
 }
@@ -150,6 +153,27 @@ export interface PanitiaAssignment {
   competitionId: string;
 }
 
+export interface CompetitionParticipant {
+  competitionId: string;
+  teamId: string;
+  userId: string;
+}
+
+export interface CompetitionSession {
+  id: string;
+  competitionId: string;
+  sessionToken: string;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface CompetitionCheckin {
+  competitionId: string;
+  teamId: string;
+  scannedBy: string;
+  scannedAt: string;
+}
+
 export interface ScoreRecord {
   id: string;
   competitionId: string;
@@ -176,6 +200,9 @@ export interface WorkspaceData {
   companions: Companion[];
   judgeAssignments: JudgeAssignment[];
   panitiaAssignments: PanitiaAssignment[];
+  competitionParticipants: CompetitionParticipant[];
+  competitionSessions: CompetitionSession[];
+  competitionCheckins: CompetitionCheckin[];
   eventSchedules: EventScheduleItem[];
   trainingLogs: TrainingLog[];
   competitions: Competition[];
@@ -285,6 +312,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Bangun tandu dan menara dari tongkat serta tali.",
     taskType: "live",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -294,6 +323,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Pecahkan pesan sandi dan kirim jawaban lewat Morse.",
     taskType: "cbt",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -303,6 +334,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Tunjukkan langkah pertolongan pertama pada korban.",
     taskType: "upload",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -312,6 +345,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Unggah lembar jawaban sandi yang sudah dikerjakan.",
     taskType: "upload",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -321,6 +356,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Jawab 20 pertanyaan pengetahuan umum dan keislaman.",
     taskType: "cbt",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -330,6 +367,8 @@ export const COMPETITIONS: Competition[] = [
     description: "Tampilkan yel-yel regu di depan dewan juri.",
     taskType: "live",
     criteria: [],
+    participantsPerTeam: 1,
+    pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
   },
@@ -559,6 +598,9 @@ export const INITIAL_WORKSPACE_DATA: WorkspaceData = {
   companions: [],
   judgeAssignments: [],
   panitiaAssignments: [],
+  competitionParticipants: [],
+  competitionSessions: [],
+  competitionCheckins: [],
   eventSchedules: [],
   trainingLogs: [],
   competitions: COMPETITIONS,
@@ -595,6 +637,9 @@ const EMPTY_WORKSPACE_DATA: WorkspaceData = {
   companions: [],
   judgeAssignments: [],
   panitiaAssignments: [],
+  competitionParticipants: [],
+  competitionSessions: [],
+  competitionCheckins: [],
   eventSchedules: [],
   trainingLogs: [],
   competitions: [],
@@ -621,6 +666,9 @@ async function loadSupabaseWorkspace(
     profilesResult,
     judgeAssignmentsResult,
     panitiaAssignmentsResult,
+    competitionParticipantsResult,
+    competitionSessionsResult,
+    competitionCheckinsResult,
     competitionsResult,
     scoresResult,
     submissionsResult,
@@ -649,6 +697,15 @@ async function loadSupabaseWorkspace(
     userId
       ? supabase.from("panitia_assignments").select("*")
       : Promise.resolve({ data: [], error: null }),
+    userId
+      ? supabase.from("competition_participants").select("*")
+      : Promise.resolve({ data: [], error: null }),
+    userId
+      ? supabase.from("competition_sessions").select("*")
+      : Promise.resolve({ data: [], error: null }),
+    userId
+      ? supabase.from("competition_checkins").select("*")
+      : Promise.resolve({ data: [], error: null }),
     supabase.from("competitions").select("*").order("created_at"),
     supabase.rpc("get_workspace_scores"),
     userId
@@ -674,6 +731,9 @@ async function loadSupabaseWorkspace(
     profilesResult,
     judgeAssignmentsResult,
     panitiaAssignmentsResult,
+    competitionParticipantsResult,
+    competitionSessionsResult,
+    competitionCheckinsResult,
     competitionsResult,
     scoresResult,
     submissionsResult,
@@ -870,6 +930,30 @@ async function loadSupabaseWorkspace(
           competitionId: assignment.competition_id,
         }),
       ),
+      competitionParticipants: (
+        competitionParticipantsResult.data ?? []
+      ).map((participant) => ({
+        competitionId: participant.competition_id,
+        teamId: participant.team_id,
+        userId: participant.user_id,
+      })),
+      competitionSessions: (competitionSessionsResult.data ?? []).map(
+        (competitionSession) => ({
+          id: competitionSession.id,
+          competitionId: competitionSession.competition_id,
+          sessionToken: competitionSession.session_token,
+          startedAt: competitionSession.started_at,
+          endedAt: competitionSession.ended_at,
+        }),
+      ),
+      competitionCheckins: (competitionCheckinsResult.data ?? []).map(
+        (checkin) => ({
+          competitionId: checkin.competition_id,
+          teamId: checkin.team_id,
+          scannedBy: checkin.scanned_by,
+          scannedAt: checkin.scanned_at,
+        }),
+      ),
       eventSchedules: (eventSchedulesResult.data ?? []).map((schedule) => ({
         id: schedule.id,
         title: schedule.title,
@@ -885,6 +969,8 @@ async function loadSupabaseWorkspace(
         description: competition.description,
         taskType: competition.task_type,
         criteria: parseScoringCriteria(competition.criteria),
+        participantsPerTeam: competition.participants_per_team,
+        pinruOnly: competition.pinru_only,
         isActive: competition.is_active,
         currentQuestionSetId: competition.current_question_set_id,
       })),
@@ -940,7 +1026,12 @@ interface WorkspaceContextValue {
     competitionId: string,
     changes: Pick<
       Competition,
-      "title" | "description" | "taskType" | "criteria"
+      | "title"
+      | "description"
+      | "taskType"
+      | "criteria"
+      | "participantsPerTeam"
+      | "pinruOnly"
     >,
   ) => Promise<void>;
   deleteCompetition: (competitionId: string) => Promise<void>;
@@ -974,8 +1065,18 @@ interface WorkspaceContextValue {
   ) => Promise<void>;
   updateSchool: (schoolId: string, changes: Partial<School>) => Promise<void>;
   assignParticipants: (participantIds: string[], teamId: string) => Promise<void>;
+  setCompetitionRoster: (
+    competitionId: string,
+    teamId: string,
+    participantIds: string[],
+  ) => Promise<void>;
   setTeamPinru: (userId: string, teamId: string) => Promise<void>;
   setCompetitionActive: (competitionId: string, active: boolean) => Promise<void>;
+  startCompetitionSession: (competitionId: string) => Promise<string>;
+  endCompetitionSession: (competitionId: string) => Promise<void>;
+  checkInCompetition: (
+    sessionToken: string,
+  ) => Promise<{ competitionId: string; teamId: string }>;
   saveCompetitionQuestions: (
     competitionId: string,
     questions: CbtQuestionDraft[],
@@ -1011,11 +1112,18 @@ function parseScoringCriteria(value: Json): ScoringCriterion[] {
       criterion === null ||
       Array.isArray(criterion) ||
       typeof criterion.id !== "string" ||
-      typeof criterion.name !== "string"
+      typeof criterion.name !== "string" ||
+      typeof criterion.weight !== "number" ||
+      criterion.weight < 0 ||
+      criterion.weight > 100
     ) {
       throw new Error("Format kriteria penilaian mata lomba tidak valid.");
     }
-    return { id: criterion.id, name: criterion.name };
+    return {
+      id: criterion.id,
+      name: criterion.name,
+      weight: criterion.weight,
+    };
   });
 }
 
@@ -1141,6 +1249,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error(
             "Langganan Realtime laporan latihan gagal.",
+            status,
+          );
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile?.role, refreshRemoteData, session, supabase]);
+
+  useEffect(() => {
+    if (!supabase || !session || profile?.role !== "juri") return;
+
+    const channel = supabase
+      .channel("judge-competition-checkins")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "competition_checkins" },
+        () => void refreshRemoteData(session.user.id),
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error(
+            "Langganan Realtime pemindaian lomba gagal.",
             status,
           );
         }
@@ -1336,7 +1468,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             criteria: competition.criteria.map((criterion) => ({
               id: criterion.id,
               name: criterion.name,
+              weight: criterion.weight,
             })),
+            participants_per_team: competition.participantsPerTeam,
+            pinru_only: competition.pinruOnly,
             is_active: competition.isActive,
           });
           if (error) throw error;
@@ -1357,12 +1492,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               title: changes.title,
               description: changes.description,
               task_type: changes.taskType,
+              participants_per_team: changes.participantsPerTeam,
+              pinru_only: changes.pinruOnly,
               criteria:
                 changes.taskType === "cbt"
                   ? []
                   : changes.criteria.map((criterion) => ({
                       id: criterion.id,
                       name: criterion.name,
+                      weight: criterion.weight,
                     })),
             })
             .eq("id", competitionId)
@@ -1399,6 +1537,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ),
           panitiaAssignments: current.panitiaAssignments.filter(
             (assignment) => assignment.competitionId !== competitionId,
+          ),
+          competitionParticipants: current.competitionParticipants.filter(
+            (participant) => participant.competitionId !== competitionId,
+          ),
+          competitionSessions: current.competitionSessions.filter(
+            (competitionSession) =>
+              competitionSession.competitionId !== competitionId,
+          ),
+          competitionCheckins: current.competitionCheckins.filter(
+            (checkin) => checkin.competitionId !== competitionId,
           ),
           scores: current.scores.filter(
             (score) => score.competitionId !== competitionId,
@@ -1853,6 +2001,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ),
         }));
       },
+      setCompetitionRoster: async (competitionId, teamId, participantIds) => {
+        if (supabase) {
+          const { error } = await supabase.rpc("set_competition_roster", {
+            target_competition_id: competitionId,
+            target_team_id: teamId,
+            target_participant_ids: participantIds,
+          });
+          if (error) throw error;
+        }
+        setData((current) => ({
+          ...current,
+          competitionParticipants: [
+            ...current.competitionParticipants.filter(
+              (participant) =>
+                participant.competitionId !== competitionId ||
+                participant.teamId !== teamId,
+            ),
+            ...participantIds.map((userId) => ({
+              competitionId,
+              teamId,
+              userId,
+            })),
+          ],
+        }));
+      },
       setTeamPinru: async (userId, teamId) => {
         if (supabase) {
           const { error } = await supabase.rpc("set_team_pinru", {
@@ -1886,6 +2059,112 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               : competition,
           ),
         }));
+      },
+      startCompetitionSession: async (competitionId) => {
+        const client = requireClient();
+        const { data: result, error } = await client.rpc(
+          "start_competition_session",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        const sessionId =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.id
+            : undefined;
+        const sessionToken =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.session_token
+            : undefined;
+        const startedAt =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.started_at
+            : undefined;
+        if (
+          typeof sessionId !== "string" ||
+          typeof sessionToken !== "string" ||
+          typeof startedAt !== "string"
+        ) {
+          throw new Error("Respons mulai sesi lomba tidak valid.");
+        }
+        setData((current) => ({
+          ...current,
+          competitionSessions: [
+            ...current.competitionSessions.filter(
+              (competitionSession) =>
+                competitionSession.competitionId !== competitionId ||
+                competitionSession.endedAt !== null,
+            ),
+            {
+              id: sessionId,
+              competitionId,
+              sessionToken,
+              startedAt,
+              endedAt: null,
+            },
+          ],
+        }));
+        return sessionToken;
+      },
+      endCompetitionSession: async (competitionId) => {
+        const client = requireClient();
+        const { error } = await client.rpc("end_competition_session", {
+          target_competition_id: competitionId,
+        });
+        if (error) throw error;
+        const endedAt = new Date().toISOString();
+        setData((current) => ({
+          ...current,
+          competitionSessions: current.competitionSessions.map(
+            (competitionSession) =>
+              competitionSession.competitionId === competitionId &&
+              competitionSession.endedAt === null
+                ? { ...competitionSession, endedAt }
+                : competitionSession,
+          ),
+        }));
+      },
+      checkInCompetition: async (sessionToken) => {
+        const client = requireClient();
+        const { data: result, error } = await client.rpc(
+          "check_in_competition",
+          { target_session_token: sessionToken },
+        );
+        if (error) throw error;
+        const checkedInCompetitionId =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.competition_id
+            : undefined;
+        const checkedInTeamId =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.team_id
+            : undefined;
+        if (
+          typeof checkedInCompetitionId !== "string" ||
+          typeof checkedInTeamId !== "string"
+        ) {
+          throw new Error("Respons pemindaian mata lomba tidak valid.");
+        }
+        const scannedAt = new Date().toISOString();
+        setData((current) => ({
+          ...current,
+          competitionCheckins: [
+            ...current.competitionCheckins.filter(
+              (checkin) =>
+                checkin.competitionId !== checkedInCompetitionId ||
+                checkin.teamId !== checkedInTeamId,
+            ),
+            {
+            competitionId: checkedInCompetitionId,
+            teamId: checkedInTeamId,
+            scannedBy: session?.user.id ?? CURRENT_USER_ID,
+              scannedAt,
+            },
+          ],
+        }));
+        return {
+          competitionId: checkedInCompetitionId,
+          teamId: checkedInTeamId,
+        };
       },
       saveCompetitionQuestions: async (competitionId, questions) => {
         const { data: questionSetId, error } = await requireClient().rpc(

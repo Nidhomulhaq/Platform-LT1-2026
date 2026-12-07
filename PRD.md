@@ -18,9 +18,9 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 | Peran | ENUM Role | Deskripsi Hak Akses & Tanggung Jawab | 
 | ----- | ----- | ----- | 
-| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, isi instruksi, serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menerbitkan leaderboard, dan mempublikasikan sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
-| **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan, membuka atau menyampaikan instruksi yang disiapkan Operator, mencatat kehadiran, dan memantau status pengumpulan tugas. |
-| **Juri** | `juri` | Pada mata lomba yang ditugaskan, memberi nilai 0–100 pada setiap kriteria, menyimpan draf, memberi catatan, dan mengirim akumulasi nilainya kepada Operator untuk ditinjau. Juri hanya melihat penilaian miliknya dan dapat memperbaruinya sampai disetujui. |
+| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menerbitkan leaderboard, dan mempublikasikan sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
+| **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi QR, melihat kembali QR sesi yang aktif, mencatat kehadiran, dan memantau status pengumpulan tugas. |
+| **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah check-in, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
 | **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengakses sertifikat setelah diterbitkan. Leaderboard hanya terlihat setelah dirilis Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
 | **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
 
@@ -107,6 +107,15 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 ```
 
+### Alur Penugasan, QR, dan Penilaian Regu
+
+1. Operator merilis mata lomba, menentukan kuota peserta per regu, menetapkan apakah mata lomba hanya untuk Pinru, mengatur kriteria penilaian dengan bobot yang berjumlah tepat 100, lalu menugaskan Panitia dan satu atau lebih Juri.
+2. Pendamping Regu memplot peserta untuk setiap mata lomba. Peserta dapat ditugaskan pada lebih dari satu mata lomba. Jumlah peserta terplot harus tepat sesuai kuota ketika sesi dimulai; untuk mata lomba Pinru-only, peserta yang diplot harus Pinru.
+3. Pada ruang kerja pos kegiatan, Panitia memilih mata lomba yang ditugaskan dan menekan **Mulai**. Setelah konfirmasi, sistem membuat satu QR sesi untuk mata lomba tersebut. QR dapat dibuka kembali selama sesi aktif dan berhenti berlaku ketika sesi ditutup. Roster peserta terkunci sejak sesi dimulai.
+4. Peserta yang terplot memindai QR menggunakan akun masing-masing. Check-in pertama dari seorang peserta terplot membuka regunya untuk dinilai; peserta lain dalam regu tidak perlu memindai ulang. Regu yang sudah check-in muncul secara realtime pada daftar Juri mata lomba tersebut.
+5. Juri membuka mata lomba dari daftar penugasannya, memilih regu yang sudah check-in, mengisi nilai tiap kriteria sampai batas bobotnya, menyimpan draf atau mengirimkannya kepada Operator. Juri hanya dapat membuat atau memperbarui nilai untuk regu yang telah check-in.
+6. Operator meninjau tiap pengajuan Juri dan menyetujui atau meminta revisi. Setelah disetujui, nilai Juri terkunci. Nilai akhir regu adalah jumlah nilai dari penilaian para Juri yang disetujui; rincian skor tiap Juri tetap dapat ditinjau Operator.
+
 ## 5. Persyaratan Skema & Otorisasi Basis Data
 
 Migration dalam folder [`supabase/migrations`](./supabase/migrations) adalah sumber skema yang dapat dieksekusi dan lebih otoritatif daripada contoh DDL lama di bawah. **Jangan menyalin atau menjalankan DDL lama ini**; setiap perubahan skema harus dibuat sebagai migration baru.
@@ -115,6 +124,8 @@ Skema dan kebijakan akses wajib mendukung hal-hal berikut:
 
 * Penugasan Panitia per pos/mata lomba yang dikelola Operator. Panitia hanya boleh merilis instruksi, mencatat kehadiran, dan melihat pengumpulan pada penugasan tersebut.
 * Penugasan Juri per mata lomba yang dikelola Operator. Juri hanya boleh membaca, membuat, dan memperbarui nilai untuk mata lomba yang ditugaskan.
+* Roster per mata lomba harus memenuhi kuota tepat saat sesi dimulai dan terkunci setelahnya. Hanya peserta yang terplot dapat check-in melalui QR sesi aktif.
+* Juri hanya boleh mengakses atau mengubah nilai regu yang sudah check-in pada mata lomba terkait; bobot kriteria harus berjumlah 100 dan nilai tiap kriteria tidak boleh melampaui bobotnya.
 * Otorisasi pengiriman tugas per regu yang memastikan hanya anggota dengan `is_pinru = true` yang dapat membuat atau memperbarui kiriman. Anggota regu lain tetap dapat membaca statusnya.
 * Juri dapat menyimpan/mengirim nilai sesuai status `draft`, `pending_review`, atau `revision_needed`; setelah `approved`, hanya Operator yang dapat mengubah nilai atau status.
 * Anggota regu dapat membaca nilai `approved` regunya tanpa publikasi leaderboard. Akses publik dan sertifikat tetap mengikuti kontrol publikasi tersendiri.
@@ -137,9 +148,11 @@ dan
 Operator menetapkan satu regu dan pangkalan untuk tiap pendamping; pendamping membuat akun
 peserta melalui endpoint server, dengan kredensial sementara yang ditampilkan satu kali.
 
-Migration otorisasi dan role terbaru **belum diterapkan atau diuji pada database dalam sesi
-implementasi** karena database Supabase lokal/staging tidak tersedia. Sebelum dipakai pada
-kegiatan sungguhan, jalankan seluruh migration berurutan dan uji akses RLS positif/negatif untuk
+Migration role dan alur lomba terbaru, termasuk
+[`20261207014241_competition_rosters_qr_sessions_and_score_weights.sql`](./supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql),
+**belum diterapkan atau diuji pada database dalam sesi implementasi** karena database Supabase
+lokal/staging tidak tersedia. Sebelum dipakai pada kegiatan sungguhan, jalankan seluruh migration
+berurutan dan uji akses RLS positif/negatif untuk
 setiap role, termasuk akses lintas penugasan, lintas regu, submit non-Pinru, pendaftaran peserta
 oleh pendamping yang tidak ditugaskan, penonaktifan akun, serta perubahan nilai setelah persetujuan.
 Sampai validasi tersebut selesai, jangan menganggap aturan database sudah aktif pada proyek

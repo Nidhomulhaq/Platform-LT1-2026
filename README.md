@@ -112,6 +112,13 @@ dan jalankan hasilnya memakai `npm run start`.
     dapat mencoba ulang dari laporan harian.
     Operator memantau laporan hari ini di `/operator/training`; ekspor XLS
     harian, mingguan, dan bulanan hanya berisi catatan yang sudah dikonfirmasi.
+13. Setelah seluruh migration sebelumnya diterapkan, jalankan
+    [`supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql`](./supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql).
+    Migration ini menambahkan kuota dan roster peserta per mata lomba, sesi QR Panitia,
+    check-in realtime, serta validasi bobot/nilai dan pembatasan agar Juri hanya dapat
+    menilai regu yang sudah check-in. Jalankan pada database melalui alur migration
+    yang digunakan proyek; perubahan kode lokal ini tidak menerapkan migration dengan
+    sendirinya.
 
 Setelah Operator membuat akun Pendamping Regu, tentukan pangkalan saat pembuatan
 akun dan tetapkan satu regu melalui `/operator/accounts`. Pendamping masuk ke
