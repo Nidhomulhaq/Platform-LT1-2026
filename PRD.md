@@ -18,10 +18,10 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 | Peran | ENUM Role | Deskripsi Hak Akses & Tanggung Jawab | 
 | ----- | ----- | ----- | 
-| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menerbitkan leaderboard, dan mempublikasikan sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
+| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menetapkan urutan regu bila nilai seri, menerbitkan hasil tiap mata lomba dan leaderboard juara umum, serta mempublikasikan sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
 | **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi QR, melihat kembali QR sesi yang aktif, dan memantau kehadiran otomatis dari scan serta status pengumpulan tugas. |
 | **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah check-in, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
-| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengakses sertifikat setelah diterbitkan. Leaderboard hanya terlihat setelah dirilis Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
+| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengakses sertifikat setelah diterbitkan. Hasil tiap mata lomba dan leaderboard juara umum hanya terlihat setelah diterbitkan Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
 | **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
 
 ### Aturan Otorisasi yang Berlaku
@@ -30,7 +30,9 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 * Panitia tidak dapat mengubah isi instruksi, mengelola akun atau data master, menginput nilai, maupun mengesahkan nilai.
 * Juri tidak dapat mengesahkan nilai atau menerbitkan leaderboard/sertifikat. Setelah Operator menyetujui nilai, nilai terkunci bagi Juri.
 * Pendamping Regu hanya dapat melihat satu regu yang ditugaskan Operator dan mendaftarkan akun Peserta ke regu tersebut. Pangkalan peserta mengikuti pangkalan pada akun Pendamping. Pendamping tidak dapat membuat/menetapkan regu, membuat akun non-Peserta, atau mengakses regu lain.
-* Nilai berstatus `approved` dapat dilihat anggota regu sebelum leaderboard dipublikasikan. Publikasi leaderboard dan sertifikat tetap merupakan kontrol terpisah milik Operator.
+* Nilai berstatus `approved` dapat dilihat anggota regu sebelum leaderboard dipublikasikan. Operator menerbitkan leaderboard per mata lomba secara terpisah dari leaderboard juara umum dan sertifikat.
+* Peringkat mata lomba dihitung dari nilai akhir yang disahkan, dipisah Putra dan Putri. Nilai seri harus diurutkan Operator sebelum hasil mata lomba dapat diterbitkan; regu tanpa nilai disahkan tidak masuk peringkat.
+* Juara umum dihitung per kategori dari poin medali setiap hasil mata lomba yang telah diterbitkan: emas 5, perak 2, perunggu 1. Pemecah seri berurutan adalah jumlah emas, perak, perunggu, lalu akumulasi nilai juri seluruh mata lomba.
 * Hak akses wajib ditegakkan pada backend dan kebijakan Row Level Security (RLS), bukan hanya dengan menyembunyikan navigasi atau tombol di UI.
 
 ## 3. Arsitektur & Spesifikasi Teknologi (Tech Stack Rp 0)
@@ -356,7 +358,7 @@ CREATE POLICY "Users Can Update Own Profile" ON public.profiles FOR UPDATE USING
 
   * Modal konfirmasi: `Setujui Nilai` atau `Minta Revisi`.
 
-* **Papan Skor & Sertifikat**: Switch ON/OFF untuk rilis *Leaderboard* publik & *Batch Certificate Access*.
+* **Papan Skor & Sertifikat**: Kontrol publikasi *Leaderboard Juara Umum*, publikasi hasil setiap mata lomba, dan *Batch Certificate Access* secara terpisah.
 
 ### E. Halaman Publik Verifikasi Tanda Tangan Digital (`/verify/[userId]`)
 

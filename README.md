@@ -223,7 +223,7 @@ preview.
 
 - `/dashboard` — progres peserta, tugas, lencana, dan papan skor.
 - `/dashboard/submit/[competitionId]` — pengumpulan tugas, termasuk CBT.
-- `/leaderboard` — peringkat regu setelah dirilis operator.
+- `/leaderboard` — juara umum dari akumulasi poin medali dan peringkat per mata lomba setelah diterbitkan operator.
 - `/scan-task` — pemindai QR tugas dan masukan ID/tautan alternatif.
 - `/score-recap` — rekap nilai per mata lomba dan regu.
 - `/profile` — profil peserta dan tautan verifikasi sertifikat.

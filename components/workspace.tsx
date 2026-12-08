@@ -1054,6 +1054,217 @@ function approvedScoresForTeam(
     );
 }
 
+type CompetitionTieGroup = {
+  category: Team["category"];
+  score: number;
+  teams: Team[];
+  orderedTeamIds: string[];
+  resolved: boolean;
+};
+
+type RankedCompetitionTeam = Team & {
+  score: number;
+  rank: number | null;
+  tied: boolean;
+};
+
+type CompetitionCategoryStandings = {
+  category: Team["category"];
+  teams: RankedCompetitionTeam[];
+  ties: CompetitionTieGroup[];
+  unscoredCount: number;
+};
+
+function getCompetitionStandings(
+  data: ReturnType<typeof useWorkspace>["data"],
+  competitionId: string,
+  isConnected: boolean,
+): CompetitionCategoryStandings[] {
+  const rosterTeamIds = new Set(
+    data.competitionParticipants
+      .filter((participant) => participant.competitionId === competitionId)
+      .map((participant) => participant.teamId),
+  );
+  const competitionTeams = data.teams.filter(
+    (team) =>
+      rosterTeamIds.has(team.id) ||
+      data.scores.some(
+        (score) =>
+          score.competitionId === competitionId &&
+          score.teamId === team.id &&
+          score.status === "approved",
+      ) ||
+      !isConnected,
+  );
+  const scoredTeams = competitionTeams.flatMap((team) => {
+    const score = getScore(data.scores, team.id, competitionId);
+    return score?.status === "approved" && score.score !== null
+      ? [{ team, score: score.score }]
+      : [];
+  });
+
+  return (["Putra", "Putri"] as const).map((category) => {
+    const categoryTeams = competitionTeams.filter(
+      (team) => team.category === category,
+    );
+    const categoryScores = scoredTeams
+      .filter((entry) => entry.team.category === category)
+      .sort((a, b) => b.score - a.score || a.team.name.localeCompare(b.team.name));
+    const scoreGroups = new Map<number, Team[]>();
+    for (const entry of categoryScores) {
+      const group = scoreGroups.get(entry.score) ?? [];
+      group.push(entry.team);
+      scoreGroups.set(entry.score, group);
+    }
+
+    let position = 1;
+    const teams: RankedCompetitionTeam[] = [];
+    const ties: CompetitionTieGroup[] = [];
+    for (const [score, tiedTeams] of [...scoreGroups.entries()].sort(
+      ([scoreA], [scoreB]) => scoreB - scoreA,
+    )) {
+      const isTied = tiedTeams.length > 1;
+      const savedOrder = data.competitionScoreTieBreaks
+        .filter(
+          (tieBreak) =>
+            tieBreak.competitionId === competitionId &&
+            tieBreak.category === category &&
+            tieBreak.score === score,
+        )
+        .sort((a, b) => a.orderPosition - b.orderPosition);
+      const savedTeamIds = savedOrder.map((tieBreak) => tieBreak.teamId);
+      const resolved =
+        isTied &&
+        savedTeamIds.length === tiedTeams.length &&
+        new Set(savedTeamIds).size === tiedTeams.length &&
+        savedOrder.every((tieBreak, index) => tieBreak.orderPosition === index + 1) &&
+        tiedTeams.every((team) => savedTeamIds.includes(team.id));
+      const currentSavedTeamIds = savedTeamIds.filter((teamId) =>
+        tiedTeams.some((team) => team.id === teamId),
+      );
+      const orderedTeamIds = resolved
+        ? savedTeamIds
+        : [
+            ...currentSavedTeamIds,
+            ...tiedTeams
+              .filter((team) => !currentSavedTeamIds.includes(team.id))
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((team) => team.id),
+          ];
+      const orderedTeams = orderedTeamIds
+        .map((teamId) => tiedTeams.find((team) => team.id === teamId))
+        .filter((team): team is Team => Boolean(team));
+
+      if (isTied) {
+        ties.push({
+          category,
+          score,
+          teams: tiedTeams,
+          orderedTeamIds,
+          resolved,
+        });
+      }
+
+      for (const [index, team] of orderedTeams.entries()) {
+        teams.push({
+          ...team,
+          score,
+          rank: isTied && !resolved ? null : position + index,
+          tied: isTied,
+        });
+      }
+      position += tiedTeams.length;
+    }
+
+    return {
+      category,
+      teams,
+      ties,
+      unscoredCount: categoryTeams.length - categoryScores.length,
+    };
+  });
+}
+
+type MedalStandingsTeam = Team & {
+  gold: number;
+  silver: number;
+  bronze: number;
+  points: number;
+  totalScore: number;
+  rank: number;
+};
+
+function getMedalStandings(
+  data: ReturnType<typeof useWorkspace>["data"],
+  isConnected: boolean,
+): MedalStandingsTeam[] {
+  const standingsByTeam = new Map<string, MedalStandingsTeam>(
+    data.teams.map((team) => [
+      team.id,
+      {
+        ...team,
+        gold: 0,
+        silver: 0,
+        bronze: 0,
+        points: 0,
+        totalScore: approvedScoresForTeam(data.scores, team.id).reduce(
+          (sum, score) => sum + (score.score ?? 0),
+          0,
+        ),
+        rank: 0,
+      },
+    ]),
+  );
+
+  for (const competition of data.leaderboardCompetitions) {
+    if (!(competition.leaderboardPublished ?? !isConnected)) continue;
+    const categories = getCompetitionStandings(data, competition.id, isConnected);
+    for (const category of categories) {
+      for (const team of category.teams) {
+        const medalStanding = standingsByTeam.get(team.id);
+        if (!medalStanding || team.rank === null) continue;
+        if (team.rank === 1) medalStanding.gold += 1;
+        else if (team.rank === 2) medalStanding.silver += 1;
+        else if (team.rank === 3) medalStanding.bronze += 1;
+      }
+    }
+  }
+
+  const rankedTeams = [...standingsByTeam.values()]
+    .map((team) => ({
+      ...team,
+      points: team.gold * 5 + team.silver * 2 + team.bronze,
+    }))
+    .sort(
+      (a, b) =>
+        b.points - a.points ||
+        b.gold - a.gold ||
+        b.silver - a.silver ||
+        b.bronze - a.bronze ||
+        b.totalScore - a.totalScore ||
+        a.name.localeCompare(b.name),
+    );
+
+  let rank = 0;
+  for (let index = 0; index < rankedTeams.length; index += 1) {
+    const current = rankedTeams[index];
+    const previous = rankedTeams[index - 1];
+    if (
+      !previous ||
+      current.points !== previous.points ||
+      current.gold !== previous.gold ||
+      current.silver !== previous.silver ||
+      current.bronze !== previous.bronze ||
+      current.totalScore !== previous.totalScore
+    ) {
+      rank = index + 1;
+    }
+    current.rank = rank;
+  }
+
+  return rankedTeams;
+}
+
 function taskStatus(
   score: ScoreRecord | undefined,
   submitted: boolean,
@@ -1288,19 +1499,17 @@ function ParticipantDashboard({ notify }: { notify: Notify }) {
 type PodiumTeam = {
   id: string;
   name: string;
-  category: string;
   total: number;
-  approvedCount: number;
+  scoreLabel: string;
+  detail: string;
 };
 
 function LeaderboardPodium({
   teams,
   currentTeamId,
-  totalCompetitions,
 }: {
   teams: PodiumTeam[];
   currentTeamId: string;
-  totalCompetitions: number;
 }) {
   const podiumTeams = teams.slice(0, 3);
   const [first, second, third] = podiumTeams;
@@ -1324,10 +1533,10 @@ function LeaderboardPodium({
                 ) : null}
               </div>
               <div className="podium-score">
-                {second.total.toLocaleString("id-ID")} poin
+                {second.total.toLocaleString("id-ID")} {second.scoreLabel}
               </div>
               <div className="podium-approved">
-                {second.approvedCount}/{totalCompetitions} nilai
+                {second.detail}
               </div>
             </div>
             <div className="podium-platform podium-platform-2">
@@ -1349,10 +1558,10 @@ function LeaderboardPodium({
               ) : null}
             </div>
             <div className="podium-score">
-              {first.total.toLocaleString("id-ID")} poin
+              {first.total.toLocaleString("id-ID")} {first.scoreLabel}
             </div>
             <div className="podium-approved">
-              {first.approvedCount}/{totalCompetitions} nilai
+              {first.detail}
             </div>
           </div>
           <div className="podium-platform podium-platform-1">
@@ -1374,10 +1583,10 @@ function LeaderboardPodium({
                 ) : null}
               </div>
               <div className="podium-score">
-                {third.total.toLocaleString("id-ID")} poin
+                {third.total.toLocaleString("id-ID")} {third.scoreLabel}
               </div>
               <div className="podium-approved">
-                {third.approvedCount}/{totalCompetitions} nilai
+                {third.detail}
               </div>
             </div>
             <div className="podium-platform podium-platform-3">
@@ -1396,116 +1605,315 @@ function ParticipantLeaderboard() {
     (person) => person.id === currentUserId,
   );
   const currentTeamId = participant?.teamId ?? (isConnected ? "" : CURRENT_TEAM_ID);
-  const rankedTeams = data.teams
-    .map((team) => {
-      const scores = approvedScoresForTeam(data.scores, team.id);
-      return {
-        ...team,
-        approvedCount: scores.length,
-        total: scores.reduce((sum, score) => sum + (score.score ?? 0), 0),
-      };
-    })
-    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-  const teamsByCategory = (["Putra", "Putri"] as const).map((category) => ({
+  const [activeBoard, setActiveBoard] = React.useState<"overall" | "competition">(
+    "overall",
+  );
+  const [selectedCompetitionId, setSelectedCompetitionId] = React.useState("");
+  const selectedCompetition =
+    data.leaderboardCompetitions.find(
+      (competition) => competition.id === selectedCompetitionId,
+    ) ?? data.leaderboardCompetitions[0];
+  const medalStandings = getMedalStandings(data, isConnected);
+  const medalTeamsByCategory = (["Putra", "Putri"] as const).map((category) => ({
     category,
-    teams: rankedTeams.filter((team) => team.category === category),
+    teams: medalStandings.filter((team) => team.category === category),
   }));
+  const competitionStandings = selectedCompetition
+    ? getCompetitionStandings(data, selectedCompetition.id, isConnected)
+    : [];
 
   return (
     <>
       <PageHeading
         title="Leaderboard"
-        description="Peringkat regu dari nilai yang sudah disahkan operator."
+        description="Lihat perolehan juara umum atau peringkat di setiap mata lomba."
       />
-      {!data.leaderboardPublished ? (
-        <section className="panel panel-pad">
-          <div className="empty-state">
-            <Trophy aria-hidden="true" />
-            <strong>Leaderboard belum dibuka</strong>
-            <p>Operator akan merilis peringkat setelah peninjauan nilai.</p>
-          </div>
+      <div
+        className="leaderboard-switcher"
+        role="group"
+        aria-label="Pilih tampilan leaderboard"
+      >
+        <button
+          className="leaderboard-switcher-tab"
+          type="button"
+          aria-pressed={activeBoard === "overall"}
+          onClick={() => setActiveBoard("overall")}
+        >
+          Juara umum
+        </button>
+        <button
+          className="leaderboard-switcher-tab"
+          type="button"
+          aria-pressed={activeBoard === "competition"}
+          onClick={() => setActiveBoard("competition")}
+        >
+          Per mata lomba
+        </button>
+      </div>
+
+      {activeBoard === "overall" ? (
+        <section
+          className="leaderboard-tab-panel"
+        >
+          {isConnected && !data.leaderboardPublished ? (
+            <section className="panel panel-pad">
+              <div className="empty-state">
+                <Trophy aria-hidden="true" />
+                <strong>Leaderboard juara umum belum diterbitkan</strong>
+                <p>Operator akan merilis akumulasi poin medali setelah peninjauan.</p>
+              </div>
+            </section>
+          ) : (
+            <div className="championship-standings">
+              {medalTeamsByCategory.map(({ category, teams }) => {
+                const podium =
+                  teams.filter((team) => team.rank <= 3).length === 3 &&
+                  teams.slice(0, 3).every((team, index) => team.rank === index + 1);
+                return (
+                  <section
+                    className="panel panel-pad participant-ranking championship-category"
+                    key={category}
+                  >
+                    <SectionHeading
+                      title={`Kategori ${category}`}
+                      detail={`${teams.length} regu · peringkat berdasarkan poin medali`}
+                    />
+                    {teams.length ? (
+                      <>
+                        {podium ? (
+                          <LeaderboardPodium
+                            teams={teams.slice(0, 3).map((team) => ({
+                              id: team.id,
+                              name: team.name,
+                              total: team.points,
+                              scoreLabel: "poin medali",
+                              detail: `Emas ${team.gold} · Perak ${team.silver} · Perunggu ${team.bronze}`,
+                            }))}
+                            currentTeamId={currentTeamId}
+                          />
+                        ) : null}
+                        <div className="table-scroll">
+                          <table className="championship-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Peringkat</th>
+                                <th scope="col">Regu</th>
+                                <th className="numeric" scope="col">Emas</th>
+                                <th className="numeric" scope="col">Perak</th>
+                                <th className="numeric" scope="col">Perunggu</th>
+                                <th className="numeric" scope="col">Poin medali</th>
+                                <th className="numeric" scope="col">Total nilai juri</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {teams.map((team, index) => (
+                                <tr
+                                  className={team.id === currentTeamId ? "is-current" : undefined}
+                                  key={team.id}
+                                  style={{
+                                    animationDelay: `${Math.min(index, 14) * 55}ms`,
+                                  }}
+                                >
+                                  <td className="championship-place">
+                                    {team.rank <= 3 ? <Medal aria-hidden="true" /> : null}
+                                    <span>{team.rank}</span>
+                                  </td>
+                                  <td>
+                                    <span className="table-primary">
+                                      {team.name}
+                                      {team.id === currentTeamId ? " · Regumu" : ""}
+                                    </span>
+                                  </td>
+                                  <td className="numeric">{team.gold}</td>
+                                  <td className="numeric">{team.silver}</td>
+                                  <td className="numeric">{team.bronze}</td>
+                                  <td className="numeric championship-points">
+                                    {team.points}
+                                  </td>
+                                  <td className="numeric">
+                                    {team.totalScore.toLocaleString("id-ID")}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="empty-state championship-empty">
+                        <Trophy aria-hidden="true" />
+                        <strong>Belum ada regu kategori {category.toLowerCase()}</strong>
+                        <p>Peringkat akan muncul setelah regu ditambahkan.</p>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </section>
       ) : (
-        <div className="championship-standings">
-          {teamsByCategory.map(({ category, teams }) => (
-            <section
-              className="panel panel-pad participant-ranking championship-category"
-              key={category}
-            >
-              <SectionHeading
-                title={`Kategori ${category}`}
-                detail={`${teams.length} regu · diurutkan dari nilai tertinggi`}
-                action={
-                  category === "Putra" ? (
-                    <span className="status-pill is-approved">Terbit</span>
-                  ) : undefined
-                }
-              />
-              {teams.length ? (
-                <>
-                  <LeaderboardPodium
-                    teams={teams}
-                    currentTeamId={currentTeamId}
-                    totalCompetitions={data.competitions.length}
-                  />
-                  <div className="table-scroll">
-                    <table className="championship-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Peringkat</th>
-                          <th scope="col">Regu</th>
-                          <th scope="col">Nilai disahkan</th>
-                          <th className="numeric" scope="col">
-                            Total
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {teams.map((team, index) => (
-                          <tr
-                            className={
-                              team.id === currentTeamId ? "is-current" : undefined
-                            }
-                            key={team.id}
-                            style={{
-                              animationDelay: `${Math.min(index, 14) * 55}ms`,
-                            }}
-                          >
-                            <td className="championship-place">
-                              {index < 3 ? (
-                                <Medal aria-hidden="true" />
-                              ) : null}
-                              <span>{index + 1}</span>
-                            </td>
-                            <td>
-                              <span className="table-primary">
-                                {team.name}
-                                {team.id === currentTeamId ? " · Regumu" : ""}
-                              </span>
-                            </td>
-                            <td>
-                              {team.approvedCount}/{data.competitions.length}
-                            </td>
-                            <td className="numeric championship-points">
-                              {team.total.toLocaleString("id-ID")}
-                              <span> poin</span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+        <section
+          className="leaderboard-tab-panel"
+        >
+          {data.leaderboardCompetitions.length ? (
+            <>
+              <div className="leaderboard-competition-picker">
+                <label htmlFor="leaderboard-competition">Pilih mata lomba</label>
+                <select
+                  id="leaderboard-competition"
+                  value={selectedCompetition?.id ?? ""}
+                  onChange={(event) => setSelectedCompetitionId(event.target.value)}
+                >
+                  {data.leaderboardCompetitions.map((competition) => (
+                    <option key={competition.id} value={competition.id}>
+                      {competition.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedCompetition &&
+              isConnected &&
+              !selectedCompetition.leaderboardPublished ? (
+                <section className="panel panel-pad">
+                  <div className="empty-state">
+                    <Trophy aria-hidden="true" />
+                    <strong>Hasil belum diterbitkan</strong>
+                    <p>
+                      Peringkat {selectedCompetition.title} akan tersedia setelah
+                      operator menerbitkan hasil mata lomba ini.
+                    </p>
                   </div>
-                </>
+                </section>
               ) : (
-                <div className="empty-state championship-empty">
-                  <Trophy aria-hidden="true" />
-                  <strong>Belum ada regu kategori {category.toLowerCase()}</strong>
-                  <p>Peringkat akan muncul setelah regu ditambahkan.</p>
+                <div className="championship-standings">
+                  {competitionStandings.map(({ category, teams, ties, unscoredCount }) => {
+                    const podium =
+                      teams.filter((team) => team.rank !== null && team.rank <= 3)
+                        .length === 3 &&
+                      teams.slice(0, 3).every((team, index) => team.rank === index + 1);
+                    return (
+                      <section
+                        className="panel panel-pad participant-ranking championship-category"
+                        key={category}
+                      >
+                        <SectionHeading
+                          title={`Kategori ${category}`}
+                          detail={`${teams.length} regu memiliki nilai disahkan`}
+                          action={
+                            selectedCompetition?.leaderboardPublished ?? !isConnected ? (
+                              <span className="status-pill is-approved">Terbit</span>
+                            ) : undefined
+                          }
+                        />
+                        {teams.length ? (
+                          <>
+                            {podium ? (
+                              <LeaderboardPodium
+                                teams={teams.slice(0, 3).map((team) => ({
+                                  id: team.id,
+                                  name: team.name,
+                                  total: team.score,
+                                  scoreLabel: "nilai",
+                                  detail:
+                                    team.rank === 1
+                                      ? "Juara 1 · Emas"
+                                      : team.rank === 2
+                                        ? "Juara 2 · Perak"
+                                        : "Juara 3 · Perunggu",
+                                }))}
+                                currentTeamId={currentTeamId}
+                              />
+                            ) : null}
+                            <div className="table-scroll">
+                              <table className="championship-table">
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Peringkat</th>
+                                    <th scope="col">Regu</th>
+                                    <th className="numeric" scope="col">Nilai</th>
+                                    <th scope="col">Penghargaan</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {teams.map((team, index) => (
+                                    <tr
+                                      className={
+                                        team.id === currentTeamId ? "is-current" : undefined
+                                      }
+                                      key={team.id}
+                                      style={{
+                                        animationDelay: `${Math.min(index, 14) * 55}ms`,
+                                      }}
+                                    >
+                                      <td className="championship-place">
+                                        {team.rank !== null && team.rank <= 3 ? (
+                                          <Medal aria-hidden="true" />
+                                        ) : null}
+                                        <span>
+                                          {team.rank ?? "Menunggu keputusan"}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <span className="table-primary">
+                                          {team.name}
+                                          {team.id === currentTeamId ? " · Regumu" : ""}
+                                        </span>
+                                      </td>
+                                      <td className="numeric">
+                                        {team.score.toLocaleString("id-ID")}
+                                      </td>
+                                      <td>
+                                        {team.rank === 1
+                                          ? "Emas · 5 poin umum"
+                                          : team.rank === 2
+                                            ? "Perak · 2 poin umum"
+                                            : team.rank === 3
+                                              ? "Perunggu · 1 poin umum"
+                                              : team.rank === null
+                                                ? "Seri · menunggu keputusan Operator"
+                                                : "—"}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            {unscoredCount ? (
+                              <p className="field-hint" role="status">
+                                {unscoredCount} regu tanpa nilai disahkan belum masuk
+                                peringkat.
+                              </p>
+                            ) : null}
+                            {ties.some((tie) => !tie.resolved) ? (
+                              <p className="field-hint" role="status">
+                                Nilai seri sedang menunggu keputusan Operator.
+                              </p>
+                            ) : null}
+                          </>
+                        ) : (
+                          <div className="empty-state championship-empty">
+                            <Trophy aria-hidden="true" />
+                            <strong>Belum ada nilai disahkan untuk kategori {category.toLowerCase()}</strong>
+                            <p>Regu akan masuk peringkat setelah nilainya disahkan.</p>
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
                 </div>
               )}
+            </>
+          ) : (
+            <section className="panel panel-pad">
+              <div className="empty-state">
+                <Trophy aria-hidden="true" />
+                <strong>Belum ada mata lomba</strong>
+                <p>Peringkat per mata lomba akan tersedia setelah mata lomba dirilis.</p>
+              </div>
             </section>
-          ))}
-        </div>
+          )}
+        </section>
       )}
     </>
   );
@@ -7921,6 +8329,8 @@ function PublicationSettings({ notify }: { notify: Notify }) {
     data,
     isConnected,
     setLeaderboardPublished,
+    setCompetitionLeaderboardPublished,
+    saveCompetitionScoreTieBreak,
     setCertificatesPublished,
   } = useWorkspace();
   const expectedScoreCount = data.teams.length * data.competitions.length;
@@ -7935,9 +8345,34 @@ function PublicationSettings({ notify }: { notify: Notify }) {
   );
   const allApproved =
     expectedScoreCount > 0 && approvedScoreCount === expectedScoreCount;
-  const [savingPublication, setSavingPublication] = React.useState<
-    "leaderboard" | "certificates" | null
-  >(null);
+  const [savingPublication, setSavingPublication] = React.useState<string | null>(
+    null,
+  );
+  const [tieOrderDrafts, setTieOrderDrafts] = React.useState<
+    Record<string, string[]>
+  >({});
+
+  const competitionResults = data.competitions.map((competition) => {
+    const standings = getCompetitionStandings(data, competition.id, isConnected);
+    const ties = standings.flatMap((category) => category.ties);
+    const rosterCount = new Set(
+      data.competitionParticipants
+        .filter((participant) => participant.competitionId === competition.id)
+        .map((participant) => participant.teamId),
+    ).size;
+    const teamCount = isConnected ? rosterCount : data.teams.length;
+    const scoredCount = standings.reduce(
+      (total, category) => total + category.teams.length,
+      0,
+    );
+    return {
+      competition,
+      ties,
+      teamCount,
+      scoredCount,
+      canPublish: ties.every((tie) => tie.resolved),
+    };
+  });
 
   const saveLeaderboard = async () => {
     setSavingPublication("leaderboard");
@@ -7947,6 +8382,61 @@ function PublicationSettings({ notify }: { notify: Notify }) {
     } catch (error) {
       console.error("Gagal mengubah publikasi leaderboard.", error);
       notify("Pengaturan leaderboard gagal disimpan. Coba lagi.", true);
+    } finally {
+      setSavingPublication(null);
+    }
+  };
+
+  const saveCompetitionLeaderboard = async (
+    competitionId: string,
+    published: boolean,
+  ) => {
+    setSavingPublication(`competition:${competitionId}`);
+    try {
+      await setCompetitionLeaderboardPublished(competitionId, published);
+      notify(
+        published
+          ? "Hasil mata lomba berhasil diterbitkan."
+          : "Publikasi hasil mata lomba dibatalkan.",
+      );
+    } catch (error) {
+      console.error("Gagal mengubah publikasi hasil mata lomba.", error);
+      notify(
+        error instanceof Error &&
+          error.message.includes("Resolve all tied scores")
+          ? "Selesaikan urutan regu dengan nilai seri sebelum menerbitkan hasil."
+          : "Publikasi hasil mata lomba gagal disimpan. Coba lagi.",
+        true,
+      );
+    } finally {
+      setSavingPublication(null);
+    }
+  };
+
+  const saveTieBreak = async (
+    competitionId: string,
+    category: "Putra" | "Putri",
+    score: number,
+    tieKey: string,
+    orderedTeamIds: string[],
+  ) => {
+    setSavingPublication(`tie:${tieKey}`);
+    try {
+      await saveCompetitionScoreTieBreak(
+        competitionId,
+        category,
+        score,
+        orderedTeamIds,
+      );
+      setTieOrderDrafts((current) => {
+        const next = { ...current };
+        delete next[tieKey];
+        return next;
+      });
+      notify("Urutan regu dengan nilai seri berhasil disimpan.");
+    } catch (error) {
+      console.error("Gagal menyimpan urutan regu dengan nilai seri.", error);
+      notify("Urutan regu seri gagal disimpan. Muat ulang data dan coba lagi.", true);
     } finally {
       setSavingPublication(null);
     }
@@ -7985,16 +8475,16 @@ function PublicationSettings({ notify }: { notify: Notify }) {
           />
           <div className="toggle-row">
             <span className="toggle-copy">
-              <strong>Papan skor publik</strong>
+              <strong>Leaderboard juara umum</strong>
               <span>
                 {data.leaderboardPublished
-                  ? "Peserta dapat melihat total nilai yang sudah disahkan."
-                  : "Peringkat hanya terlihat oleh operator."}
+                  ? "Peserta dapat melihat akumulasi poin medali setiap regu."
+                  : "Peringkat juara umum hanya terlihat oleh operator."}
               </span>
             </span>
             <SwitchControl
               checked={data.leaderboardPublished}
-              label="Rilis papan skor publik"
+              label="Rilis leaderboard juara umum"
               disabled={savingPublication !== null}
               onChange={() => void saveLeaderboard()}
             />
@@ -8025,6 +8515,157 @@ function PublicationSettings({ notify }: { notify: Notify }) {
                 : `Nilai disahkan ${approvedScoreCount} dari ${expectedScoreCount}. Sertifikat aktif setelah semua kombinasi regu dan mata lomba disahkan.`}
             </p>
           ) : null}
+        </section>
+        <section
+          className="panel panel-pad competition-publication-panel"
+          style={{ gridColumn: "1 / -1" }}
+        >
+          <SectionHeading
+            title="Leaderboard tiap mata lomba"
+            detail="Hasil dapat diterbitkan terpisah. Regu tanpa nilai disahkan belum masuk peringkat."
+          />
+          {competitionResults.length ? (
+            <div className="competition-publication-list">
+              {competitionResults.map(
+                ({ competition, ties, teamCount, scoredCount, canPublish }) => (
+                  <article
+                    className="competition-publication-item"
+                    key={competition.id}
+                  >
+                    <div className="competition-publication-heading">
+                      <div>
+                        <h3>{competition.title}</h3>
+                        <p>
+                          Nilai disahkan untuk {scoredCount} dari {teamCount} regu
+                          peserta.
+                        </p>
+                      </div>
+                      <SwitchControl
+                        checked={
+                          competition.leaderboardPublished ??
+                          !isConnected
+                        }
+                        label={`Terbitkan hasil ${competition.title}`}
+                        disabled={
+                          savingPublication !== null ||
+                          (!canPublish &&
+                            !(competition.leaderboardPublished ?? !isConnected))
+                        }
+                        onChange={() =>
+                          void saveCompetitionLeaderboard(
+                            competition.id,
+                            !(competition.leaderboardPublished ?? !isConnected),
+                          )
+                        }
+                      />
+                    </div>
+                    {!canPublish ? (
+                      <p className="field-hint" role="status">
+                        Selesaikan urutan semua regu yang memiliki nilai seri sebelum
+                        menerbitkan hasil.
+                      </p>
+                    ) : null}
+                    {ties.length ? (
+                      <div className="competition-tie-breaks">
+                        {ties.map((tie) => {
+                          const tieKey = `${competition.id}:${tie.category}:${tie.score}`;
+                          const order =
+                            tieOrderDrafts[tieKey] ?? tie.orderedTeamIds;
+                          const draftChanged =
+                            !tie.resolved ||
+                            order.some(
+                              (teamId, index) =>
+                                teamId !== tie.orderedTeamIds[index],
+                            );
+                          return (
+                            <fieldset className="competition-tie-break" key={tieKey}>
+                              <legend>
+                                Nilai seri {tie.score.toLocaleString("id-ID")} ·
+                                kategori {tie.category}
+                              </legend>
+                              <p>
+                                Atur urutan regu untuk menentukan peringkat dan medali.
+                              </p>
+                              <div className="competition-tie-break-rows">
+                                {order.map((teamId, index) => {
+                                  const team = data.teams.find(
+                                    (item) => item.id === teamId,
+                                  );
+                                  if (!team) return null;
+                                  return (
+                                    <label
+                                      className="competition-tie-break-row"
+                                      key={teamId}
+                                    >
+                                      <span>{team.name}</span>
+                                      <select
+                                        className="filter-select tie-break-select"
+                                        aria-label={`Urutan seri ${team.name} kategori ${tie.category}`}
+                                        value={index + 1}
+                                        onChange={(event) => {
+                                          const nextOrder = [...order];
+                                          const targetIndex =
+                                            Number(event.target.value) - 1;
+                                          const displacedTeamId =
+                                            nextOrder[targetIndex];
+                                          nextOrder[targetIndex] = teamId;
+                                          nextOrder[index] = displacedTeamId;
+                                          setTieOrderDrafts((current) => ({
+                                            ...current,
+                                            [tieKey]: nextOrder,
+                                          }));
+                                        }}
+                                      >
+                                        {order.map((_, optionIndex) => (
+                                          <option
+                                            key={optionIndex}
+                                            value={optionIndex + 1}
+                                          >
+                                            Peringkat {optionIndex + 1}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                              <button
+                                className="button"
+                                type="button"
+                                disabled={
+                                  !draftChanged ||
+                                  savingPublication !== null
+                                }
+                                onClick={() =>
+                                  void saveTieBreak(
+                                    competition.id,
+                                    tie.category,
+                                    tie.score,
+                                    tieKey,
+                                    order,
+                                  )
+                                }
+                              >
+                                {savingPublication === `tie:${tieKey}`
+                                  ? "Menyimpan urutan…"
+                                  : "Simpan urutan seri"}
+                              </button>
+                            </fieldset>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </article>
+                ),
+              )}
+            </div>
+          ) : (
+            <div className="empty-state championship-empty">
+              <Trophy aria-hidden="true" />
+              <strong>Belum ada mata lomba</strong>
+              <p>Buat mata lomba sebelum menerbitkan hasilnya.</p>
+            </div>
+          )}
         </section>
         <section className="panel panel-pad">
           <SectionHeading title="Status verifikasi" />

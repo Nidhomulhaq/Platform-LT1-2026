@@ -43,6 +43,7 @@ export interface Competition {
   participantsPerTeam: number;
   pinruOnly: boolean;
   isActive: boolean;
+  leaderboardPublished?: boolean;
   currentQuestionSetId: string | null;
 }
 
@@ -186,6 +187,20 @@ export interface ScoreRecord {
   feedback: string;
 }
 
+export interface CompetitionScoreTieBreak {
+  competitionId: string;
+  category: "Putra" | "Putri";
+  score: number;
+  teamId: string;
+  orderPosition: number;
+}
+
+export interface LeaderboardCompetition {
+  id: string;
+  title: string;
+  leaderboardPublished: boolean;
+}
+
 export interface CompetitionResetSummary {
   scores: number;
   cbtAttempts: number;
@@ -215,6 +230,8 @@ export interface WorkspaceData {
   eventSchedules: EventScheduleItem[];
   trainingLogs: TrainingLog[];
   competitions: Competition[];
+  leaderboardCompetitions: LeaderboardCompetition[];
+  competitionScoreTieBreaks: CompetitionScoreTieBreak[];
   cbtQuestions: CbtQuestion[];
   scores: ScoreRecord[];
   submissions: Record<string, SubmissionRecord>;
@@ -613,6 +630,12 @@ export const INITIAL_WORKSPACE_DATA: WorkspaceData = {
   eventSchedules: [],
   trainingLogs: [],
   competitions: COMPETITIONS,
+  leaderboardCompetitions: COMPETITIONS.map((competition) => ({
+    id: competition.id,
+    title: competition.title,
+    leaderboardPublished: true,
+  })),
+  competitionScoreTieBreaks: [],
   cbtQuestions: [],
   scores: scoreRecords,
   submissions: {
@@ -652,6 +675,8 @@ const EMPTY_WORKSPACE_DATA: WorkspaceData = {
   eventSchedules: [],
   trainingLogs: [],
   competitions: [],
+  leaderboardCompetitions: [],
+  competitionScoreTieBreaks: [],
   cbtQuestions: [],
   scores: [],
   submissions: {},
@@ -679,7 +704,9 @@ async function loadSupabaseWorkspace(
     competitionSessionsResult,
     competitionCheckinsResult,
     competitionsResult,
+    leaderboardCompetitionsResult,
     scoresResult,
+    tieBreaksResult,
     submissionsResult,
     settingsResult,
     trainingLogsResult,
@@ -715,7 +742,11 @@ async function loadSupabaseWorkspace(
       ? supabase.from("competition_checkins").select("*")
       : Promise.resolve({ data: [], error: null }),
     supabase.from("competitions").select("*").order("created_at"),
+    userId
+      ? supabase.rpc("get_leaderboard_competitions")
+      : Promise.resolve({ data: [], error: null }),
     supabase.rpc("get_workspace_scores"),
+    supabase.from("competition_score_tie_breaks").select("*"),
     userId
       ? supabase.from("submissions").select("*")
       : Promise.resolve({ data: [], error: null }),
@@ -740,7 +771,9 @@ async function loadSupabaseWorkspace(
     competitionSessionsResult,
     competitionCheckinsResult,
     competitionsResult,
+    leaderboardCompetitionsResult,
     scoresResult,
+    tieBreaksResult,
     submissionsResult,
     settingsResult,
     trainingLogsResult,
@@ -976,7 +1009,22 @@ async function loadSupabaseWorkspace(
         participantsPerTeam: competition.participants_per_team,
         pinruOnly: competition.pinru_only,
         isActive: competition.is_active,
+        leaderboardPublished: competition.leaderboard_published,
         currentQuestionSetId: competition.current_question_set_id,
+      })),
+      leaderboardCompetitions: (leaderboardCompetitionsResult.data ?? []).map(
+        (competition) => ({
+          id: competition.id,
+          title: competition.title,
+          leaderboardPublished: competition.leaderboard_published,
+        }),
+      ),
+      competitionScoreTieBreaks: (tieBreaksResult.data ?? []).map((tieBreak) => ({
+        competitionId: tieBreak.competition_id,
+        category: tieBreak.category === "putra" ? "Putra" : "Putri",
+        score: Number(tieBreak.score_value),
+        teamId: tieBreak.team_id,
+        orderPosition: tieBreak.order_position,
       })),
       cbtQuestions,
       scores: (scoresResult.data ?? []).map((score) => ({
@@ -1098,6 +1146,16 @@ interface WorkspaceContextValue {
   ) => Promise<number>;
   submitWork: (competitionId: string, url: string) => Promise<void>;
   setLeaderboardPublished: (published: boolean) => Promise<void>;
+  setCompetitionLeaderboardPublished: (
+    competitionId: string,
+    published: boolean,
+  ) => Promise<void>;
+  saveCompetitionScoreTieBreak: (
+    competitionId: string,
+    category: "Putra" | "Putri",
+    score: number,
+    orderedTeamIds: string[],
+  ) => Promise<void>;
   setCertificatesPublished: (published: boolean) => Promise<void>;
 }
 
@@ -2333,6 +2391,93 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           }
         }
         setData((current) => ({ ...current, leaderboardPublished: published }));
+      },
+      setCompetitionLeaderboardPublished: async (competitionId, published) => {
+        if (supabase) {
+          const { data: saved, error } = await supabase.rpc(
+            "publish_competition_leaderboard",
+            {
+              target_competition_id: competitionId,
+              should_publish: published,
+            },
+          );
+          if (error) throw error;
+          if (saved !== true) {
+            throw new Error("Status publikasi hasil mata lomba tidak terkonfirmasi.");
+          }
+        }
+        setData((current) => ({
+          ...current,
+          competitions: current.competitions.map((competition) =>
+            competition.id === competitionId
+              ? { ...competition, leaderboardPublished: published }
+              : competition,
+          ),
+          leaderboardCompetitions: current.leaderboardCompetitions.map(
+            (competition) =>
+              competition.id === competitionId
+                ? { ...competition, leaderboardPublished: published }
+                : competition,
+          ),
+        }));
+      },
+      saveCompetitionScoreTieBreak: async (
+        competitionId,
+        category,
+        score,
+        orderedTeamIds,
+      ) => {
+        if (
+          !Number.isFinite(score) ||
+          orderedTeamIds.length < 2 ||
+          new Set(orderedTeamIds).size !== orderedTeamIds.length
+        ) {
+          throw new Error("Urutan regu seri tidak valid.");
+        }
+        if (supabase) {
+          const { data: saved, error } = await supabase.rpc(
+            "set_competition_score_tie_break",
+            {
+              target_competition_id: competitionId,
+              target_category: category === "Putra" ? "putra" : "putri",
+              target_score: score,
+              ordered_team_ids: orderedTeamIds,
+            },
+          );
+          if (error) throw error;
+          if (saved !== true) {
+            throw new Error("Urutan regu seri tidak berhasil disimpan.");
+          }
+        }
+        setData((current) => ({
+          ...current,
+          competitions: current.competitions.map((competition) =>
+            competition.id === competitionId
+              ? { ...competition, leaderboardPublished: false }
+              : competition,
+          ),
+          leaderboardCompetitions: current.leaderboardCompetitions.map(
+            (competition) =>
+              competition.id === competitionId
+                ? { ...competition, leaderboardPublished: false }
+                : competition,
+          ),
+          competitionScoreTieBreaks: [
+            ...current.competitionScoreTieBreaks.filter(
+              (tieBreak) =>
+                tieBreak.competitionId !== competitionId ||
+                tieBreak.category !== category ||
+                tieBreak.score !== score,
+            ),
+            ...orderedTeamIds.map((teamId, index) => ({
+              competitionId,
+              category,
+              score,
+              teamId,
+              orderPosition: index + 1,
+            })),
+          ],
+        }));
       },
       setCertificatesPublished: async (published) => {
         let publishedAt = published ? new Date().toISOString() : null;

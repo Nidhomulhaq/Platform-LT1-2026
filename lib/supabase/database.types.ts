@@ -34,9 +34,18 @@ export type Database = {
         participants_per_team: number;
         pinru_only: boolean;
         is_active: boolean;
+        leaderboard_published: boolean;
         current_question_set_id: string | null;
         created_at: string;
         updated_at: string;
+      }>;
+      competition_score_tie_breaks: Table<{
+        competition_id: string;
+        category: Database["public"]["Enums"]["team_category"];
+        score_value: number;
+        team_id: string;
+        order_position: number;
+        created_at: string;
       }>;
       competition_checkins: Table<{
         competition_id: string;
@@ -196,6 +205,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      get_leaderboard_competitions: {
+        Args: Record<PropertyKey, never>;
+        Returns: Array<{
+          id: string;
+          title: string;
+          leaderboard_published: boolean;
+        }>;
+      };
       get_workspace_scores: {
         Args: Record<PropertyKey, never>;
         Returns: Array<{
@@ -233,6 +250,19 @@ export type Database = {
       set_leaderboard_published: {
         Args: { should_publish: boolean };
         Returns: string;
+      };
+      set_competition_score_tie_break: {
+        Args: {
+          target_competition_id: string;
+          target_category: Database["public"]["Enums"]["team_category"];
+          target_score: number;
+          ordered_team_ids: string[];
+        };
+        Returns: boolean;
+      };
+      publish_competition_leaderboard: {
+        Args: { target_competition_id: string; should_publish: boolean };
+        Returns: boolean;
       };
       set_competition_active: {
         Args: { target_competition_id: string; should_be_active: boolean };
