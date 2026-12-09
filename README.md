@@ -126,6 +126,20 @@ dan jalankan hasilnya memakai `npm run start`.
     Peninjauan Nilai. RPC hanya dapat dijalankan Operator; ringkasan ditampilkan
     sebelum konfirmasi. Reset menghapus nilai, percobaan CBT, kiriman tugas,
     kehadiran, dan data QR, tetapi mempertahankan roster dan pengaturan lomba.
+15. Jalankan
+    [`supabase/migrations/20261208035657_competition_medal_leaderboards.sql`](./supabase/migrations/20261208035657_competition_medal_leaderboards.sql)
+    untuk menambahkan papan juara umum berbasis medali, peringkat tiap mata lomba,
+    pengaturan publikasi, dan pemecah nilai seri oleh Operator.
+16. Jalankan berurutan
+    [`supabase/migrations/20261208040511_fix_score_rls_recursion.sql`](./supabase/migrations/20261208040511_fix_score_rls_recursion.sql)
+    dan
+    [`supabase/migrations/20261208040557_fix_published_teams_policy_privileges.sql`](./supabase/migrations/20261208040557_fix_published_teams_policy_privileges.sql)
+    setelah migration leaderboard. Perbaikan ini menghindari rekursi policy RLS
+    dan memastikan daftar regu yang hasilnya dipublikasikan dapat dimuat dengan aman.
+17. Jalankan
+    [`supabase/migrations/20261208041142_restore_companion_team_visibility.sql`](./supabase/migrations/20261208041142_restore_companion_team_visibility.sql)
+    agar Pendamping Regu dapat membaca regu yang ditugaskan kepadanya melalui
+    policy RLS, tanpa membuka regu lain yang tidak semestinya terlihat.
 
 Setelah Operator membuat akun Pendamping Regu, tentukan pangkalan saat pembuatan
 akun dan tetapkan satu regu melalui `/operator/accounts`. Pendamping masuk ke

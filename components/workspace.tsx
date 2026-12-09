@@ -1653,7 +1653,7 @@ function ParticipantLeaderboard() {
 
       {activeBoard === "overall" ? (
         <section
-          className="leaderboard-tab-panel"
+          className="leaderboard-tab-panel overall-leaderboard-panel"
         >
           {isConnected && !data.leaderboardPublished ? (
             <section className="panel panel-pad">
@@ -1666,7 +1666,7 @@ function ParticipantLeaderboard() {
           ) : (
             <div className="championship-standings">
               {medalTeamsByCategory.map(({ category, teams }) => {
-                const podium =
+                const hasTopThree =
                   teams.filter((team) => team.rank <= 3).length === 3 &&
                   teams.slice(0, 3).every((team, index) => team.rank === index + 1);
                 return (
@@ -1680,7 +1680,7 @@ function ParticipantLeaderboard() {
                     />
                     {teams.length ? (
                       <>
-                        {podium ? (
+                        {hasTopThree ? (
                           <LeaderboardPodium
                             teams={teams.slice(0, 3).map((team) => ({
                               id: team.id,

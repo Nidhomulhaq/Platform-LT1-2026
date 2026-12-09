@@ -857,7 +857,343 @@ textarea:focus-visible {
   }
 }
 
-/* Podium */
+/* Podium - Winner Illustration for Overall Leaderboard */
+.overall-leaderboard-panel .podium-container {
+  margin: 32px 0 40px;
+  padding: 0 16px;
+}
+
+.overall-leaderboard-panel .podium-stages {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 12px;
+  perspective: 1000px;
+}
+
+.overall-leaderboard-panel .podium-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  position: relative;
+  animation: podium-bounce 720ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-origin: bottom center;
+}
+
+.overall-leaderboard-panel .podium-first {
+  animation-delay: 320ms;
+  z-index: 3;
+}
+
+.overall-leaderboard-panel .podium-second {
+  animation-delay: 160ms;
+  z-index: 2;
+}
+
+.overall-leaderboard-panel .podium-third {
+  animation-delay: 480ms;
+  z-index: 1;
+}
+
+.overall-leaderboard-panel .podium-trophy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(100, 116, 139, 0.25);
+  animation: trophy-float 3s ease-in-out infinite;
+  position: relative;
+}
+
+.overall-leaderboard-panel .podium-trophy::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: inherit;
+  opacity: 0.15;
+  animation: trophy-pulse 2s ease-in-out infinite;
+}
+
+.overall-leaderboard-panel .podium-first .podium-trophy {
+  width: 76px;
+  height: 76px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  box-shadow: 0 8px 32px rgba(245, 158, 11, 0.4), 0 0 60px rgba(251, 191, 36, 0.2);
+  animation: trophy-float 3s ease-in-out infinite, trophy-shine 4s ease-in-out infinite;
+}
+
+.overall-leaderboard-panel .podium-second .podium-trophy {
+  background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+  box-shadow: 0 6px 24px rgba(148, 163, 184, 0.35);
+}
+
+.overall-leaderboard-panel .podium-third .podium-trophy {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  box-shadow: 0 6px 24px rgba(217, 119, 6, 0.35);
+}
+
+.overall-leaderboard-panel .podium-first .podium-trophy svg,
+.overall-leaderboard-panel .podium-second .podium-trophy svg,
+.overall-leaderboard-panel .podium-third .podium-trophy svg {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+.overall-leaderboard-panel .podium-first .podium-trophy svg {
+  width: 40px;
+  height: 40px;
+  animation: trophy-icon-spin 20s linear infinite;
+}
+
+.overall-leaderboard-panel .podium-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 14px;
+  min-width: 150px;
+  max-width: 190px;
+  text-align: center;
+  background: var(--surface-raised);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.overall-leaderboard-panel .podium-first .podium-team {
+  min-width: 170px;
+  max-width: 210px;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.08) 0%, var(--surface-raised) 100%);
+}
+
+.overall-leaderboard-panel .podium-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.overall-leaderboard-panel .podium-first .podium-rank {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #ffffff;
+  font-size: 15px;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.3);
+}
+
+.overall-leaderboard-panel .podium-second .podium-rank {
+  background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+  color: #ffffff;
+}
+
+.overall-leaderboard-panel .podium-third .podium-rank {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+
+.overall-leaderboard-panel .podium-name {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.overall-leaderboard-panel .podium-first .podium-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.overall-leaderboard-panel .podium-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  animation: badge-glow 2s ease-in-out infinite;
+}
+
+.overall-leaderboard-panel .podium-score {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.overall-leaderboard-panel .podium-first .podium-score {
+  font-size: 28px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.2));
+}
+
+.overall-leaderboard-panel .podium-approved {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.overall-leaderboard-panel .podium-platform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 76px;
+  margin-top: 0;
+  border-radius: 0 0 10px 10px;
+  background: var(--border);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 36px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  overflow: hidden;
+}
+
+.overall-leaderboard-panel .podium-platform::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15), transparent);
+  animation: platform-shimmer 3s ease-in-out infinite;
+}
+
+.overall-leaderboard-panel .podium-platform-1 {
+  min-height: 110px;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.overall-leaderboard-panel .podium-platform-1::after {
+  animation-delay: 0.5s;
+}
+
+.overall-leaderboard-panel .podium-platform-2 {
+  min-height: 90px;
+  background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%);
+  color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.overall-leaderboard-panel .podium-platform-2::after {
+  animation-delay: 0.3s;
+}
+
+.overall-leaderboard-panel .podium-platform-3 {
+  min-height: 70px;
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 16px rgba(217, 119, 6, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.overall-leaderboard-panel .podium-platform-3::after {
+  animation-delay: 0.7s;
+}
+
+/* Dynamic Animations for Overall Leaderboard Podium */
+@keyframes podium-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(100px) scale(0.5) rotateX(20deg);
+  }
+  60% {
+    transform: translateY(-8px) scale(1.02) rotateX(0deg);
+  }
+  80% {
+    transform: translateY(4px) scale(0.98) rotateX(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
+@keyframes trophy-float {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(5deg);
+  }
+}
+
+@keyframes trophy-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.15;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.05;
+  }
+}
+
+@keyframes trophy-shine {
+  0%, 100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.15);
+  }
+}
+
+@keyframes trophy-icon-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes badge-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 rgba(44, 111, 194, 0);
+  }
+  50% {
+    box-shadow: 0 0 12px rgba(44, 111, 194, 0.3);
+  }
+}
+
+@keyframes platform-shimmer {
+  0% {
+    left: -100%;
+  }
+  100% {
+    left: 200%;
+  }
+}
+
+/* Default Podium for Competition Leaderboard (keep original simpler style) */
 .podium-container {
   margin: 24px 0 32px;
 }
@@ -1050,7 +1386,97 @@ textarea:focus-visible {
   }
 }
 
+/* Responsive for mobile */
 @media (max-width: 640px) {
+  .overall-leaderboard-panel .podium-stages {
+    gap: 10px;
+    padding: 0 8px;
+  }
+
+  .overall-leaderboard-panel .podium-team {
+    min-width: 110px;
+    max-width: 130px;
+    padding: 14px 10px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-team {
+    min-width: 125px;
+    max-width: 145px;
+  }
+
+  .overall-leaderboard-panel .podium-trophy {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 10px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-trophy {
+    width: 64px;
+    height: 64px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-trophy svg,
+  .overall-leaderboard-panel .podium-second .podium-trophy svg,
+  .overall-leaderboard-panel .podium-third .podium-trophy svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-trophy svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .overall-leaderboard-panel .podium-name {
+    font-size: 13px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-name {
+    font-size: 14px;
+  }
+
+  .overall-leaderboard-panel .podium-score {
+    font-size: 18px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-score {
+    font-size: 22px;
+  }
+
+  .overall-leaderboard-panel .podium-approved {
+    font-size: 11px;
+  }
+
+  .overall-leaderboard-panel .podium-rank {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+
+  .overall-leaderboard-panel .podium-first .podium-rank {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  .overall-leaderboard-panel .podium-platform {
+    min-height: 64px;
+    font-size: 28px;
+  }
+
+  .overall-leaderboard-panel .podium-platform-1 {
+    min-height: 88px;
+  }
+
+  .overall-leaderboard-panel .podium-platform-2 {
+    min-height: 72px;
+  }
+
+  .overall-leaderboard-panel .podium-platform-3 {
+    min-height: 56px;
+  }
+
+  /* Default podium responsive */
   .podium-stages {
     gap: 8px;
     padding: 0 8px;
