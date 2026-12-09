@@ -1666,9 +1666,7 @@ function ParticipantLeaderboard() {
           ) : (
             <div className="championship-standings">
               {medalTeamsByCategory.map(({ category, teams }) => {
-                const hasTopThree =
-                  teams.filter((team) => team.rank <= 3).length === 3 &&
-                  teams.slice(0, 3).every((team, index) => team.rank === index + 1);
+                const hasTopThree = teams.length >= 3;
                 return (
                   <section
                     className="panel panel-pad participant-ranking championship-category"
@@ -1788,10 +1786,7 @@ function ParticipantLeaderboard() {
               ) : (
                 <div className="championship-standings">
                   {competitionStandings.map(({ category, teams, ties, unscoredCount }) => {
-                    const podium =
-                      teams.filter((team) => team.rank !== null && team.rank <= 3)
-                        .length === 3 &&
-                      teams.slice(0, 3).every((team, index) => team.rank === index + 1);
+                    const podium = teams.length >= 3;
                     return (
                       <section
                         className="panel panel-pad participant-ranking championship-category"
