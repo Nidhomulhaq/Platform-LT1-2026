@@ -1517,81 +1517,96 @@ function LeaderboardPodium({
   if (!first) return null;
 
   return (
-    <div className="podium-container">
-      <div className="podium-stages">
+    <div className="podium-illustration-wrapper">
+      {/* Visual Podium Illustration */}
+      <div className="podium-visual">
+        <div className="podium-base"></div>
+        <div className="podium-boxes">
+          {/* Position 2 (Left) */}
+          {second ? (
+            <div className="podium-box podium-box-2">
+              <div className="podium-box-top"></div>
+              <div className="podium-box-body">
+                <div className="podium-number">2</div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Position 1 (Center) */}
+          <div className="podium-box podium-box-1">
+            <div className="podium-box-top"></div>
+            <div className="podium-box-body">
+              <div className="podium-number">1</div>
+              <Trophy className="podium-crown-icon" aria-hidden="true" />
+            </div>
+          </div>
+
+          {/* Position 3 (Right) */}
+          {third ? (
+            <div className="podium-box podium-box-3">
+              <div className="podium-box-top"></div>
+              <div className="podium-box-body">
+                <div className="podium-number">3</div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Team Information Cards Below Podium */}
+      <div className="podium-team-cards">
         {second ? (
-          <div className="podium-stage podium-second">
-            <div className="podium-trophy">
+          <div className="podium-team-card podium-card-2">
+            <div className="podium-medal-badge">
               <Medal aria-hidden="true" />
-            </div>
-            <div className="podium-team">
-              <div className="podium-rank">2</div>
-              <div className="podium-name">
-                {second.name}
-                {second.id === currentTeamId ? (
-                  <span className="podium-badge">Regumu</span>
-                ) : null}
-              </div>
-              <div className="podium-score">
-                {second.total.toLocaleString("id-ID")} {second.scoreLabel}
-              </div>
-              <div className="podium-approved">
-                {second.detail}
-              </div>
-            </div>
-            <div className="podium-platform podium-platform-2">
               <span>2</span>
             </div>
+            <div className="podium-team-name">
+              {second.name}
+              {second.id === currentTeamId ? (
+                <span className="podium-your-team">Regumu</span>
+              ) : null}
+            </div>
+            <div className="podium-team-score">
+              {second.total.toLocaleString("id-ID")} {second.scoreLabel}
+            </div>
+            <div className="podium-team-detail">{second.detail}</div>
           </div>
         ) : null}
 
-        <div className="podium-stage podium-first">
-          <div className="podium-trophy">
+        <div className="podium-team-card podium-card-1">
+          <div className="podium-medal-badge">
             <Trophy aria-hidden="true" />
-          </div>
-          <div className="podium-team">
-            <div className="podium-rank">1</div>
-            <div className="podium-name">
-              {first.name}
-              {first.id === currentTeamId ? (
-                <span className="podium-badge">Regumu</span>
-              ) : null}
-            </div>
-            <div className="podium-score">
-              {first.total.toLocaleString("id-ID")} {first.scoreLabel}
-            </div>
-            <div className="podium-approved">
-              {first.detail}
-            </div>
-          </div>
-          <div className="podium-platform podium-platform-1">
             <span>1</span>
           </div>
+          <div className="podium-team-name">
+            {first.name}
+            {first.id === currentTeamId ? (
+              <span className="podium-your-team">Regumu</span>
+            ) : null}
+          </div>
+          <div className="podium-team-score">
+            {first.total.toLocaleString("id-ID")} {first.scoreLabel}
+          </div>
+          <div className="podium-team-detail">{first.detail}</div>
         </div>
 
         {third ? (
-          <div className="podium-stage podium-third">
-            <div className="podium-trophy">
+          <div className="podium-team-card podium-card-3">
+            <div className="podium-medal-badge">
               <Medal aria-hidden="true" />
-            </div>
-            <div className="podium-team">
-              <div className="podium-rank">3</div>
-              <div className="podium-name">
-                {third.name}
-                {third.id === currentTeamId ? (
-                  <span className="podium-badge">Regumu</span>
-                ) : null}
-              </div>
-              <div className="podium-score">
-                {third.total.toLocaleString("id-ID")} {third.scoreLabel}
-              </div>
-              <div className="podium-approved">
-                {third.detail}
-              </div>
-            </div>
-            <div className="podium-platform podium-platform-3">
               <span>3</span>
             </div>
+            <div className="podium-team-name">
+              {third.name}
+              {third.id === currentTeamId ? (
+                <span className="podium-your-team">Regumu</span>
+              ) : null}
+            </div>
+            <div className="podium-team-score">
+              {third.total.toLocaleString("id-ID")} {third.scoreLabel}
+            </div>
+            <div className="podium-team-detail">{third.detail}</div>
           </div>
         ) : null}
       </div>
