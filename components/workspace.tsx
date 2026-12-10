@@ -50,6 +50,7 @@ import {
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
+import { SupportChat } from "@/components/support-chat";
 import {
   CURRENT_PARTICIPANT_ID,
   CURRENT_TEAM_ID,
@@ -867,6 +868,7 @@ function WorkspaceFrame({
           })}
         </nav>
       ) : null}
+      {isConnected && session ? <SupportChat /> : null}
     </div>
   );
 }

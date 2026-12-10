@@ -13,6 +13,16 @@ npm run dev
 Buka `http://localhost:3000`. Periksa aplikasi produksi dengan `npm run build`
 dan jalankan hasilnya memakai `npm run start`.
 
+## Asisten bantuan Yeta.ai
+
+Chat bantuan menggunakan endpoint kompatibel OpenAI Yeta.ai dan model
+`deepseek-v4.1-flash`. Tambahkan API key sebagai `YETA_API_KEY` di `.env.local`
+pada direktori utama proyek. Jangan gunakan prefix `NEXT_PUBLIC_` atau commit key
+ke Git. Setelah menyimpan, mulai ulang server pengembangan. Untuk deployment,
+atur `YETA_API_KEY` sebagai environment variable server di penyedia hosting.
+Pesan dikirim ke Yeta.ai untuk menghasilkan jawaban dan tidak dicatat ke database
+aplikasi. Penggunaan pesan tetap tunduk pada kebijakan privasi Yeta.ai.
+
 ## Menghubungkan Supabase
 
 1. Salin `.env.example` menjadi `.env.local`, lalu isi Project URL dan anon/publishable
