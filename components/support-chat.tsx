@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bot, MessageCircle, Send, X } from "lucide-react";
+import { Bot, Send, X } from "lucide-react";
 
 type ChatMessage = {
   id: string;
@@ -16,8 +16,13 @@ const welcomeMessage: ChatMessage = {
     "Halo! Saya asisten bantuan LT-1. Ada yang ingin ditanyakan tentang penggunaan aplikasi?",
 };
 
-export function SupportChat() {
-  const [isOpen, setIsOpen] = React.useState(false);
+export function SupportChat({
+  isOpen,
+  onClose,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+}) {
   const [messages, setMessages] = React.useState<ChatMessage[]>([
     welcomeMessage,
   ]);
@@ -28,11 +33,11 @@ export function SupportChat() {
   React.useEffect(() => {
     if (!isOpen && !isSending) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isOpen, isSending]);
+  }, [isOpen, isSending, onClose]);
 
   React.useEffect(() => {
     messageListRef.current?.scrollTo({
@@ -109,90 +114,79 @@ export function SupportChat() {
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <div className="support-chat-root">
-      {isOpen ? (
-        <section
-          aria-labelledby="support-chat-title"
-          aria-modal="false"
-          className="support-chat-panel"
-          role="dialog"
+    <section
+      aria-labelledby="support-chat-title"
+      aria-modal="false"
+      className="support-chat-panel"
+      id="support-chat-dialog"
+      role="dialog"
+    >
+      <header className="support-chat-header">
+        <span className="support-chat-avatar" aria-hidden="true">
+          <Bot />
+        </span>
+        <div className="support-chat-heading">
+          <strong id="support-chat-title">Bantuan LT-1</strong>
+          <span>Asisten AI · Informasi bisa keliru</span>
+        </div>
+        <button
+          aria-label="Tutup bantuan"
+          className="support-chat-close"
+          onClick={onClose}
+          type="button"
         >
-          <header className="support-chat-header">
-            <span className="support-chat-avatar" aria-hidden="true">
-              <Bot />
-            </span>
-            <div className="support-chat-heading">
-              <strong id="support-chat-title">Bantuan LT-1</strong>
-              <span>Asisten AI · Informasi bisa keliru</span>
-            </div>
-            <button
-              aria-label="Tutup bantuan"
-              className="support-chat-close"
-              onClick={() => setIsOpen(false)}
-              type="button"
-            >
-              <X aria-hidden="true" />
-            </button>
-          </header>
+          <X aria-hidden="true" />
+        </button>
+      </header>
 
-          <div
-            aria-live="polite"
-            className="support-chat-messages"
-            ref={messageListRef}
-          >
-            {messages.map((message) => (
-              <p
-                className={`support-chat-message is-${message.role}`}
-                key={message.id}
-              >
-                {message.content}
-              </p>
-            ))}
-            {isSending ? (
-              <p className="support-chat-message is-assistant" role="status">
-                Sedang menyiapkan jawaban…
-              </p>
-            ) : null}
-          </div>
-
-          <p className="support-chat-privacy">
-            Jangan kirim kata sandi, API key, atau data pribadi.
-          </p>
-          <form className="support-chat-form" onSubmit={sendMessage}>
-            <label className="sr-only" htmlFor="support-chat-input">
-              Tulis pertanyaan
-            </label>
-            <input
-              autoComplete="off"
-              id="support-chat-input"
-              maxLength={1200}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Tulis pertanyaan..."
-              value={draft}
-            />
-            <button
-              aria-label="Kirim pertanyaan"
-              className="support-chat-send"
-              disabled={!draft.trim() || isSending}
-              type="submit"
-            >
-              <Send aria-hidden="true" />
-            </button>
-          </form>
-        </section>
-      ) : null}
-
-      <button
-        aria-expanded={isOpen}
-        aria-label={isOpen ? "Tutup bantuan LT-1" : "Buka bantuan LT-1"}
-        className="support-chat-toggle"
-        onClick={() => setIsOpen((open) => !open)}
-        type="button"
+      <div
+        aria-live="polite"
+        className="support-chat-messages"
+        ref={messageListRef}
       >
-        {isOpen ? <X aria-hidden="true" /> : <MessageCircle aria-hidden="true" />}
-        <span>{isOpen ? "Tutup" : "Butuh bantuan?"}</span>
-      </button>
-    </div>
+        {messages.map((message) => (
+          <p
+            className={`support-chat-message is-${message.role}`}
+            key={message.id}
+          >
+            {message.content}
+          </p>
+        ))}
+        {isSending ? (
+          <p className="support-chat-message is-assistant" role="status">
+            Sedang menyiapkan jawaban…
+          </p>
+        ) : null}
+      </div>
+
+      <p className="support-chat-privacy">
+        Jangan kirim kata sandi, API key, atau data pribadi.
+      </p>
+      <form className="support-chat-form" onSubmit={sendMessage}>
+        <label className="sr-only" htmlFor="support-chat-input">
+          Tulis pertanyaan
+        </label>
+        <input
+          autoComplete="off"
+          autoFocus
+          id="support-chat-input"
+          maxLength={1200}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Tulis pertanyaan..."
+          value={draft}
+        />
+        <button
+          aria-label="Kirim pertanyaan"
+          className="support-chat-send"
+          disabled={!draft.trim() || isSending}
+          type="submit"
+        >
+          <Send aria-hidden="true" />
+        </button>
+      </form>
+    </section>
   );
 }

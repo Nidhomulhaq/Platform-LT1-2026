@@ -577,8 +577,10 @@ function WorkspaceFrame({
   const pathname = usePathname();
   const router = useRouter();
   const { data, isConnected, profile, session, signOut } = useWorkspace();
+  const supportAvailable = isConnected && Boolean(session);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
+  const [supportChatOpen, setSupportChatOpen] = React.useState(false);
   const [bottomNavigationFromDashboard, setBottomNavigationFromDashboard] =
     React.useState(false);
   React.useEffect(() => {
@@ -738,13 +740,33 @@ function WorkspaceFrame({
             })}
           </nav>
           <div className="sidebar-bottom">
-            <div className="sidebar-help">
-              <CircleHelp aria-hidden="true" />
-              <p>
-                <strong>Perlu bantuan?</strong>
-                Hubungi operator kegiatan untuk kendala akun atau penugasan.
-              </p>
-            </div>
+            {supportAvailable ? (
+              <button
+                aria-controls="support-chat-dialog"
+                aria-expanded={supportChatOpen}
+                aria-haspopup="dialog"
+                className="sidebar-help"
+                onClick={() => {
+                  setSupportChatOpen(true);
+                  setMenuOpen(false);
+                }}
+                type="button"
+              >
+                <CircleHelp aria-hidden="true" />
+                <p>
+                  <strong>Perlu bantuan?</strong>
+                  Tanya asisten tentang aplikasi dan mekanisme lomba.
+                </p>
+              </button>
+            ) : (
+              <div className="sidebar-help">
+                <CircleHelp aria-hidden="true" />
+                <p>
+                  <strong>Perlu bantuan?</strong>
+                  Hubungi operator kegiatan untuk kendala akun atau penugasan.
+                </p>
+              </div>
+            )}
             <div className="account-row">
               <button
                 className="account-trigger"
@@ -868,7 +890,25 @@ function WorkspaceFrame({
           })}
         </nav>
       ) : null}
-      {isConnected && session ? <SupportChat /> : null}
+      {isDashboardPage && supportAvailable ? (
+        <button
+          aria-controls="support-chat-dialog"
+          aria-expanded={supportChatOpen}
+          aria-haspopup="dialog"
+          className="support-chat-dashboard-trigger"
+          onClick={() => setSupportChatOpen(true)}
+          type="button"
+        >
+          <MessageSquareText aria-hidden="true" />
+          <span>Butuh bantuan?</span>
+        </button>
+      ) : null}
+      {isConnected && session ? (
+        <SupportChat
+          isOpen={supportChatOpen}
+          onClose={() => setSupportChatOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

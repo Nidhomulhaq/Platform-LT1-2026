@@ -297,13 +297,29 @@ textarea:focus-visible {
 
 .sidebar-help {
   display: flex;
+  width: calc(100% - 4px);
   align-items: flex-start;
   gap: 10px;
   margin: 0 2px 19px;
   padding: 13px 10px;
+  border: 0;
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color var(--motion-ui) var(--ease-ui),
+    box-shadow var(--motion-ui) var(--ease-ui);
+}
+
+.sidebar-help:hover {
+  background: var(--surface-active);
+}
+
+.sidebar-help:focus-visible {
+  outline: 3px solid var(--accent-outline);
+  outline-offset: 2px;
 }
 
 .sidebar-help svg {
@@ -328,18 +344,11 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-.support-chat-root {
+.support-chat-panel {
   position: fixed;
   z-index: 80;
   right: 22px;
   bottom: 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.support-chat-panel {
   display: flex;
   width: min(380px, calc(100vw - 32px));
   height: min(540px, calc(100dvh - 112px));
@@ -496,7 +505,11 @@ textarea:focus-visible {
   opacity: 0.55;
 }
 
-.support-chat-toggle {
+.support-chat-dashboard-trigger {
+  position: fixed;
+  z-index: 79;
+  right: 22px;
+  bottom: 22px;
   display: flex;
   min-height: 48px;
   align-items: center;
@@ -512,11 +525,11 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-.support-chat-toggle:hover {
+.support-chat-dashboard-trigger:hover {
   background: var(--button-primary-hover);
 }
 
-.support-chat-toggle svg {
+.support-chat-dashboard-trigger svg {
   width: 19px;
   height: 19px;
 }
@@ -5509,13 +5522,19 @@ textarea:focus-visible {
 }
 
 @media (max-width: 600px) {
-  .support-chat-root {
-    right: 14px;
-    bottom: 82px;
+  .support-chat-panel {
+    right: 12px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    height: min(
+      520px,
+      calc(100dvh - 112px - env(safe-area-inset-bottom))
+    );
+    min-height: min(320px, calc(100dvh - 112px - env(safe-area-inset-bottom)));
   }
 
-  .support-chat-panel {
-    height: min(520px, calc(100dvh - 168px));
+  .support-chat-dashboard-trigger {
+    right: 14px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
 
