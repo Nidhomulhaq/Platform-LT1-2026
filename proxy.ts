@@ -1,5 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  DEVICE_COOKIE_NAME,
+  hashDeviceId,
+  isDeviceId,
+} from "@/lib/auth/device-binding";
 import type { Database } from "@/lib/supabase/database.types";
 
 const publicPaths = ["/login"];
@@ -17,7 +22,10 @@ function isPublicPath(pathname: string) {
   return (
     publicPaths.some(
       (path) => pathname === path || pathname.startsWith(`${path}/`),
-    ) || pathname === "/verify" || pathname.startsWith("/verify/")
+    ) ||
+    pathname === "/api/auth/device" ||
+    pathname === "/verify" ||
+    pathname.startsWith("/verify/")
   );
 }
 
@@ -27,7 +35,49 @@ function requiredRoleForPath(pathname: string) {
   )?.role;
 }
 
-export async function middleware(request: NextRequest) {
+function withRefreshedAuthCookies(
+  source: NextResponse,
+  destination: NextResponse,
+) {
+  source.cookies.getAll().forEach((cookie) => destination.cookies.set(cookie));
+  for (const header of ["cache-control", "expires", "pragma"]) {
+    const value = source.headers.get(header);
+    if (value) destination.headers.set(header, value);
+  }
+  return destination;
+}
+
+function deviceAccessResponse(
+  request: NextRequest,
+  source: NextResponse,
+  reason: "unregistered" | "blocked",
+) {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return withRefreshedAuthCookies(
+      source,
+      NextResponse.json(
+        {
+          error:
+            reason === "blocked"
+              ? "Akun hanya dapat digunakan pada perangkat yang terdaftar. Hubungi operator untuk mereset perangkat."
+              : "Perangkat belum terdaftar untuk akun ini.",
+        },
+        { status: 403 },
+      ),
+    );
+  }
+
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = "/login";
+  loginUrl.search = "";
+  loginUrl.searchParams.set("device", reason);
+  return withRefreshedAuthCookies(
+    source,
+    NextResponse.redirect(loginUrl),
+  );
+}
+
+export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/register") {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -69,6 +119,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
     error,
   } = await supabase.auth.getUser();
+  let registeredDeviceId: string | undefined;
 
   if (error) {
     console.error("Gagal memvalidasi sesi Supabase.", error.message);
@@ -129,9 +180,44 @@ export async function middleware(request: NextRequest) {
       landingUrl.search = "";
       return NextResponse.redirect(landingUrl);
     }
+
+    if (
+      profile.role === "peserta" ||
+      profile.role === "pendamping_regu"
+    ) {
+      const deviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
+      if (!isDeviceId(deviceId)) {
+        return deviceAccessResponse(request, response, "unregistered");
+      }
+
+      const { data: isRegisteredDevice, error: deviceError } =
+        await supabase.rpc("is_current_account_device", {
+          target_device_hash: await hashDeviceId(deviceId),
+        });
+      if (deviceError) {
+        console.error(
+          "Gagal memvalidasi perangkat akun.",
+          deviceError.message,
+        );
+        return withRefreshedAuthCookies(
+          response,
+          new NextResponse(
+            "Validasi perangkat gagal. Pastikan migration pembatasan perangkat sudah diterapkan.",
+            { status: 503 },
+          ),
+        );
+      }
+      if (isRegisteredDevice !== true) {
+        return deviceAccessResponse(request, response, "blocked");
+      }
+      registeredDeviceId = deviceId;
+    }
   }
 
   if (user && request.nextUrl.pathname === "/login") {
+    const hasDeviceNotice =
+      request.nextUrl.searchParams.get("device") === "blocked" ||
+      request.nextUrl.searchParams.get("device") === "unregistered";
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("role,is_active")
@@ -143,7 +229,7 @@ export async function middleware(request: NextRequest) {
         status: 503,
       });
     }
-    if (profile?.is_active && profile.role) {
+    if (!hasDeviceNotice && profile?.is_active && profile.role) {
       const dashboardUrl = request.nextUrl.clone();
       dashboardUrl.pathname = {
         operator: "/operator",
@@ -155,6 +241,16 @@ export async function middleware(request: NextRequest) {
       dashboardUrl.search = "";
       return NextResponse.redirect(dashboardUrl);
     }
+  }
+
+  if (registeredDeviceId) {
+    response.cookies.set(DEVICE_COOKIE_NAME, registeredDeviceId, {
+      httpOnly: true,
+      secure: request.nextUrl.protocol === "https:",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    });
   }
 
   return response;

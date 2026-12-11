@@ -150,6 +150,29 @@ aplikasi. Penggunaan pesan tetap tunduk pada kebijakan privasi Yeta.ai.
     [`supabase/migrations/20261208041142_restore_companion_team_visibility.sql`](./supabase/migrations/20261208041142_restore_companion_team_visibility.sql)
     agar Pendamping Regu dapat membaca regu yang ditugaskan kepadanya melalui
     policy RLS, tanpa membuka regu lain yang tidak semestinya terlihat.
+18. Jalankan
+    [`supabase/migrations/20261211014031_enforce_account_device_binding.sql`](./supabase/migrations/20261211014031_enforce_account_device_binding.sql)
+    untuk membatasi akun Peserta dan Pendamping Regu pada satu akun per profil
+    browser dan satu profil browser per akun. Operator dapat melihat status
+    perangkat dan mereset ikatannya melalui `/operator/accounts`; reset hanya
+    menghapus catatan perangkat, bukan akun, jawaban, atau progres CBT. Perangkat
+    dikenali melalui cookie browser yang aman, bukan identitas perangkat fisik.
+    Akun yang sudah memiliki sesi sebelum migration perlu masuk kembali untuk
+    mendaftarkan perangkatnya.
+19. Jalankan
+    [`supabase/migrations/20261211014129_secure_account_device_binding_rpcs.sql`](./supabase/migrations/20261211014129_secure_account_device_binding_rpcs.sql)
+    setelah migration ikatan perangkat untuk membatasi akses baris perangkat
+    dengan RLS dan menjalankan RPC sebagai pengguna pemanggil.
+20. Jalankan
+    [`supabase/migrations/20261211020556_timed_cbt_supervision_and_auto_submit.sql`](./supabase/migrations/20261211020556_timed_cbt_supervision_and_auto_submit.sql)
+    setelah migration perangkat untuk menambahkan durasi CBT, autosimpan jawaban,
+    pengawasan pindah tab, pembukaan kunci oleh Panitia yang ditugaskan, dan
+    pengiriman otomatis saat waktu habis. Migration memasang `pg_cron` dan
+    menjadwalkan finalisasi server setiap menit; hasil akhir dapat tercatat sampai
+    sekitar satu menit setelah batas waktu. Atur durasi dan bank soal sebelum
+    merilis mata lomba CBT. Peserta memulai timer melalui tombol **Mulai CBT**;
+    pelanggaran ketiga mengunci jawaban sampai Panitia membuka kunci dari
+    `/panitia` pada mata lomba yang ditugaskan.
 
 Setelah Operator membuat akun Pendamping Regu, tentukan pangkalan saat pembuatan
 akun dan tetapkan satu regu melalui `/operator/accounts`. Pendamping masuk ke

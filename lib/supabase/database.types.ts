@@ -24,6 +24,11 @@ export type Database = {
         recorded_by: string | null;
         updated_at: string;
       }>;
+      account_device_bindings: Table<{
+        user_id: string;
+        device_token_hash: string;
+        created_at: string;
+      }>;
       competitions: Table<{
         id: string;
         title: string;
@@ -34,6 +39,7 @@ export type Database = {
         participants_per_team: number;
         pinru_only: boolean;
         is_active: boolean;
+        cbt_duration_minutes: number | null;
         leaderboard_published: boolean;
         current_question_set_id: string | null;
         created_at: string;
@@ -82,6 +88,11 @@ export type Database = {
         question_set_id: string;
         started_by: string | null;
         started_at: string;
+        answers: Json;
+        answer_revision: number;
+        violation_count: number;
+        locked_at: string | null;
+        deadline_at: string | null;
       }>;
       cbt_question_sets: Table<{
         id: string;
@@ -205,6 +216,76 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      claim_account_device: {
+        Args: { target_device_hash: string };
+        Returns: boolean;
+      };
+      finalize_cbt_attempt_at_deadline: {
+        Args: { target_attempt_id: string };
+        Returns: number;
+      };
+      finalize_expired_cbt_attempts: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      get_cbt_attempt_state: {
+        Args: { target_competition_id: string };
+        Returns: Array<{
+          attempt_id: string;
+          answers: Json;
+          answer_revision: number;
+          deadline_at: string | null;
+          violation_count: number;
+          locked_at: string | null;
+        }>;
+      };
+      get_cbt_attempt_questions: {
+        Args: { target_competition_id: string };
+        Returns: Array<{
+          attempt_id: string;
+          question_id: string;
+          position: number;
+          prompt: string;
+          options: string[];
+        }>;
+      };
+      get_cbt_proctor_attempts: {
+        Args: { target_competition_id: string };
+        Returns: Array<{
+          attempt_id: string;
+          team_id: string;
+          team_name: string;
+          started_at: string;
+          deadline_at: string;
+          violation_count: number;
+          locked_at: string | null;
+          question_count: number;
+          answered_count: number;
+        }>;
+      };
+      record_cbt_tab_violation: {
+        Args: { target_attempt_id: string };
+        Returns: Array<{
+          violation_count: number;
+          locked_at: string | null;
+        }>;
+      };
+      release_cbt_attempt_lock: {
+        Args: { target_attempt_id: string };
+        Returns: boolean;
+      };
+      save_cbt_answers: {
+        Args: {
+          target_attempt_id: string;
+          selected_answers: Json;
+          client_revision: number;
+        };
+        Returns: number;
+      };
+      is_current_account_device: {
+        Args: { target_device_hash: string };
+        Returns: boolean;
+      };
       get_leaderboard_competitions: {
         Args: Record<PropertyKey, never>;
         Returns: Array<{

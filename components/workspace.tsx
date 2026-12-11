@@ -56,7 +56,9 @@ import {
   CURRENT_TEAM_ID,
   CURRENT_USER_ID,
   type Competition,
+  type CbtAttemptState,
   type CbtAttemptQuestion,
+  type CbtProctorAttempt,
   type CbtQuestionDraft,
   type Participant,
   type Role,
@@ -4880,6 +4882,7 @@ type ManagedAccount = {
   teamId: string | null;
   isPinru: boolean;
   isActive: boolean;
+  deviceRegistered: boolean;
 };
 
 const accountRoleLabels: Record<Role, string> = {
@@ -4968,7 +4971,8 @@ function isManagedAccount(value: unknown): value is ManagedAccount {
     (typeof value.schoolId === "string" || value.schoolId === null) &&
     (typeof value.teamId === "string" || value.teamId === null) &&
     typeof value.isPinru === "boolean" &&
-    typeof value.isActive === "boolean"
+    typeof value.isActive === "boolean" &&
+    typeof value.deviceRegistered === "boolean"
   );
 }
 
@@ -5331,8 +5335,22 @@ function AccountManagement({ notify }: { notify: Notify }) {
 
   const updateAccount = async (
     account: ManagedAccount,
-    action: "toggle-active" | "reset-password" | "update-role" | "map-team",
+    action:
+      | "toggle-active"
+      | "reset-password"
+      | "reset-device"
+      | "update-role"
+      | "map-team",
   ) => {
+    if (
+      action === "reset-device" &&
+      !window.confirm(
+        `Hapus perangkat terdaftar untuk ${account.fullName}? Jawaban dan progres CBT tidak akan diubah.`,
+      )
+    ) {
+      return;
+    }
+
     setBusyAccountId(account.id);
     setTemporaryPassword("");
     try {
@@ -5363,7 +5381,21 @@ function AccountManagement({ notify }: { notify: Notify }) {
           payload.isActive ? "Akun berhasil diaktifkan." : "Akun dinonaktifkan.",
         );
       } else {
-        if (action === "reset-password") {
+        if (action === "reset-device") {
+          if (payload.deviceRegistered !== false) {
+            throw new Error("Server tidak mengonfirmasi reset perangkat.");
+          }
+          setAccounts((current) =>
+            current.map((item) =>
+              item.id === account.id
+                ? { ...item, deviceRegistered: false }
+                : item,
+            ),
+          );
+          notify(
+            "Perangkat terdaftar berhasil direset. Akun dapat masuk dari perangkat baru.",
+          );
+        } else if (action === "reset-password") {
           if (typeof payload.temporaryPassword !== "string") {
             throw new Error("Server tidak mengembalikan kata sandi sementara.");
           }
@@ -5386,6 +5418,11 @@ function AccountManagement({ notify }: { notify: Notify }) {
                 ? {
                     ...item,
                     role: updatedRole,
+                    deviceRegistered:
+                      updatedRole === "peserta" ||
+                      updatedRole === "pendamping_regu"
+                        ? item.deviceRegistered
+                        : false,
                     ...(updatedRole === "peserta"
                       ? {}
                       : { teamId: null, isPinru: false }),
@@ -5429,7 +5466,7 @@ function AccountManagement({ notify }: { notify: Notify }) {
     <>
       <PageHeading
         title="Manajemen akun"
-        description="Buat akun, tetapkan peran dan regu, nonaktifkan akses, atau mulai reset kata sandi."
+        description="Buat akun, tetapkan peran dan regu, kelola akses perangkat, atau mulai reset kata sandi."
       />
       {!isConnected ? (
         <div className="notice" role="note">
@@ -5613,8 +5650,8 @@ function AccountManagement({ notify }: { notify: Notify }) {
             />
             {apiError ? (
               <p className="field-hint" role="alert">
-                {apiError}. Pastikan migration hak akses sudah diterapkan dan
-                secret Supabase tersedia di server.
+                {apiError}. Pastikan migration Supabase terbaru sudah
+                diterapkan dan secret Supabase tersedia di server.
               </p>
             ) : loading ? (
               <p className="inline-note">Memuat daftar akun…</p>
@@ -5737,6 +5774,26 @@ function AccountManagement({ notify }: { notify: Notify }) {
                         >
                           {account.isActive ? "Aktif" : "Nonaktif"}
                         </span>
+                        {account.role === "peserta" ||
+                        account.role === "pendamping_regu" ? (
+                          <span className="status-pill">
+                            {account.deviceRegistered
+                              ? "Perangkat terdaftar"
+                              : "Belum ada perangkat"}
+                          </span>
+                        ) : null}
+                        {account.deviceRegistered ? (
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            disabled={busyAccountId === account.id}
+                            onClick={() =>
+                              void updateAccount(account, "reset-device")
+                            }
+                          >
+                            Reset perangkat
+                          </button>
+                        ) : null}
                         <button
                           className="button button-secondary button-small"
                           type="button"
@@ -6941,6 +6998,7 @@ function CompetitionWorkspace({
   const [description, setDescription] = React.useState("");
   const [participantsPerTeam, setParticipantsPerTeam] =
     React.useState("1");
+  const [cbtDurationMinutes, setCbtDurationMinutes] = React.useState("");
   const [pinruOnly, setPinruOnly] = React.useState(false);
   const [criteria, setCriteria] = React.useState([
     { id: "", name: "", weight: "" },
@@ -6954,6 +7012,7 @@ function CompetitionWorkspace({
     description: string;
     taskType: Competition["taskType"];
     participantsPerTeam: string;
+    cbtDurationMinutes: string;
     pinruOnly: boolean;
     criteria: Array<{ id: string; name: string; weight: string }>;
   } | null>(null);
@@ -7039,8 +7098,19 @@ function CompetitionWorkspace({
                 ? []
                 : criteria.map((criterion) => Number(criterion.weight));
             const quota = Number(participantsPerTeam);
+            const duration =
+              cbtDurationMinutes.trim() === ""
+                ? null
+                : Number(cbtDurationMinutes);
             if (!Number.isInteger(quota) || quota < 1) {
               notify("Jumlah peserta per regu harus berupa bilangan bulat positif.", true);
+              return;
+            }
+            if (
+              duration !== null &&
+              (!Number.isInteger(duration) || duration < 1)
+            ) {
+              notify("Durasi CBT harus berupa bilangan bulat positif.", true);
               return;
             }
             if (taskType !== "cbt" && names.some((name) => !name)) {
@@ -7088,12 +7158,14 @@ function CompetitionWorkspace({
               participantsPerTeam: quota,
               pinruOnly,
               isActive: false,
+              cbtDurationMinutes: taskType === "cbt" ? duration : null,
             })
               .then(() => {
                 setCompetitionId("");
                 setTitle("");
                 setDescription("");
                 setParticipantsPerTeam("1");
+                setCbtDurationMinutes("");
                 setPinruOnly(false);
                 setCriteria([{ id: "", name: "", weight: "" }]);
                 notify("Mata lomba berhasil ditambahkan dalam status belum dirilis.");
@@ -7148,6 +7220,24 @@ function CompetitionWorkspace({
                 onChange={(event) => setDescription(event.target.value)}
               />
             </label>
+            {taskType === "cbt" ? (
+              <label>
+                <span className="field-label">Durasi CBT (menit)</span>
+                <input
+                  className="field"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={cbtDurationMinutes}
+                  onChange={(event) =>
+                    setCbtDurationMinutes(event.target.value)
+                  }
+                />
+                <span className="field-hint">
+                  Wajib diatur sebelum mata lomba CBT dirilis.
+                </span>
+              </label>
+            ) : null}
             <label>
               <span className="field-label">Peserta per regu</span>
               <input
@@ -7291,7 +7381,11 @@ function CompetitionWorkspace({
                         {competition.participantsPerTeam} peserta per regu ·{" "}
                         {competition.pinruOnly ? "Pinru saja · " : ""}
                         {competition.taskType === "cbt"
-                          ? `${data.cbtQuestions.filter((question) => question.competitionId === competition.id).length} soal tersimpan`
+                          ? `${data.cbtQuestions.filter((question) => question.competitionId === competition.id).length} soal tersimpan · ${
+                              competition.cbtDurationMinutes
+                                ? `${competition.cbtDurationMinutes} menit`
+                                : "Durasi belum diatur"
+                            }`
                           : `Kriteria: ${
                               competition.criteria.length
                                 ? competition.criteria
@@ -7330,14 +7424,18 @@ function CompetitionWorkspace({
                       disabled={
                         Boolean(updatingAvailability) ||
                         (competition.taskType === "cbt" &&
-                          !competition.currentQuestionSetId &&
-                          !competition.isActive)
+                          !competition.isActive &&
+                          (!competition.currentQuestionSetId ||
+                            !competition.cbtDurationMinutes))
                       }
                       title={
                         competition.taskType === "cbt" &&
-                        !competition.currentQuestionSetId &&
-                        !competition.isActive
-                          ? "Tambahkan minimal satu soal sebelum merilis CBT."
+                        !competition.isActive &&
+                        (!competition.currentQuestionSetId ||
+                          !competition.cbtDurationMinutes)
+                          ? !competition.cbtDurationMinutes
+                            ? "Atur durasi CBT sebelum merilis mata lomba."
+                            : "Tambahkan minimal satu soal sebelum merilis CBT."
                           : undefined
                       }
                       onClick={() => {
@@ -7392,6 +7490,9 @@ function CompetitionWorkspace({
                                 taskType: competition.taskType,
                                 participantsPerTeam: String(
                                   competition.participantsPerTeam,
+                                ),
+                                cbtDurationMinutes: String(
+                                  competition.cbtDurationMinutes ?? "",
                                 ),
                                 pinruOnly: competition.pinruOnly,
                                 criteria: competition.criteria.map(
@@ -7461,6 +7562,10 @@ function CompetitionWorkspace({
                         const quota = Number(
                           editingCompetition.participantsPerTeam,
                         );
+                        const duration =
+                          editingCompetition.cbtDurationMinutes.trim() === ""
+                            ? null
+                            : Number(editingCompetition.cbtDurationMinutes);
                         if (
                           !editingCompetition.title.trim() ||
                           editingCompetition.title.trim().length > 150
@@ -7471,6 +7576,18 @@ function CompetitionWorkspace({
                         if (!Number.isInteger(quota) || quota < 1) {
                           notify(
                             "Jumlah peserta per regu harus berupa bilangan bulat positif.",
+                            true,
+                          );
+                          return;
+                        }
+                        if (
+                          editingCompetition.taskType === "cbt" &&
+                          (duration === null ||
+                            !Number.isInteger(duration) ||
+                            duration < 1)
+                        ) {
+                          notify(
+                            "Atur durasi CBT dalam bilangan bulat positif.",
                             true,
                           );
                           return;
@@ -7530,6 +7647,10 @@ function CompetitionWorkspace({
                           description: editingCompetition.description.trim(),
                           taskType: editingCompetition.taskType,
                           participantsPerTeam: quota,
+                          cbtDurationMinutes:
+                            editingCompetition.taskType === "cbt"
+                              ? duration
+                              : null,
                           pinruOnly: editingCompetition.pinruOnly,
                           criteria:
                             editingCompetition.taskType === "cbt"
@@ -7549,7 +7670,12 @@ function CompetitionWorkspace({
                           })
                           .catch((error: unknown) => {
                             console.error("Gagal memperbarui mata lomba.", error);
-                            notify("Mata lomba gagal diperbarui.", true);
+                            notify(
+                              error instanceof Error
+                                ? error.message
+                                : "Mata lomba gagal diperbarui.",
+                              true,
+                            );
                           })
                           .finally(() => setSavingCompetition(false));
                       }}
@@ -7650,10 +7776,34 @@ function CompetitionWorkspace({
                         </label>
                       </div>
                       {editingCompetition.taskType === "cbt" ? (
-                        <p className="field-hint">
-                          Nilai CBT dihitung otomatis dari jawaban peserta.
-                          Atur pertanyaan pada menu Soal CBT.
-                        </p>
+                        <>
+                          <label>
+                            <span className="field-label">Durasi CBT (menit)</span>
+                            <input
+                              className="field"
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={editingCompetition.cbtDurationMinutes}
+                              onChange={(event) =>
+                                setEditingCompetition((current) =>
+                                  current
+                                    ? {
+                                        ...current,
+                                        cbtDurationMinutes: event.target.value,
+                                      }
+                                    : current,
+                                )
+                              }
+                              required
+                            />
+                          </label>
+                          <p className="field-hint">
+                            Nilai CBT dihitung otomatis dari jawaban peserta.
+                            Timer dimulai saat peserta menekan tombol Mulai.
+                            Atur pertanyaan pada menu Soal CBT.
+                          </p>
+                        </>
                       ) : (
                         <fieldset
                           className="form-stack criteria-editor"
@@ -9499,6 +9649,113 @@ function TeamManagement({ notify }: { notify: Notify }) {
   );
 }
 
+function CbtSupervision({
+  competition,
+  notify,
+}: {
+  competition: Competition;
+  notify: Notify;
+}) {
+  const { getCbtProctorAttempts, releaseCbtAttemptLock } = useWorkspace();
+  const [attempts, setAttempts] = React.useState<CbtProctorAttempt[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [releasingAttemptId, setReleasingAttemptId] = React.useState("");
+
+  const refresh = React.useCallback(async () => {
+    try {
+      const currentAttempts = await getCbtProctorAttempts(competition.id);
+      setAttempts(currentAttempts);
+      setError(null);
+    } catch (refreshError) {
+      console.error("Gagal memuat daftar pengawasan CBT.", refreshError);
+      setError(
+        refreshError instanceof Error
+          ? refreshError.message
+          : "Daftar peserta CBT gagal dimuat.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [competition.id, getCbtProctorAttempts]);
+
+  React.useEffect(() => {
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(interval);
+  }, [refresh]);
+
+  const authorizeContinuation = async (attemptId: string) => {
+    setReleasingAttemptId(attemptId);
+    try {
+      await releaseCbtAttemptLock(attemptId);
+      await refresh();
+      notify("Izin melanjutkan CBT berhasil diberikan.");
+    } catch (releaseError) {
+      console.error("Gagal membuka kunci percobaan CBT.", releaseError);
+      notify(
+        releaseError instanceof Error
+          ? releaseError.message
+          : "Izin melanjutkan CBT gagal diberikan.",
+        true,
+      );
+    } finally {
+      setReleasingAttemptId("");
+    }
+  };
+
+  return (
+    <section className="panel panel-pad" style={{ marginTop: 18 }}>
+      <SectionHeading
+        title={`Pengawasan CBT · ${competition.title}`}
+        detail="Hanya percobaan pada mata lomba yang ditugaskan kepada Anda yang ditampilkan."
+      />
+      {error ? (
+        <div className="notice auth-error" role="alert">
+          <CircleHelp aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      ) : loading ? (
+        <p role="status">Memuat peserta CBT…</p>
+      ) : attempts.length ? (
+        <div className="activity-list">
+          {attempts.map((attempt) => (
+            <div className="activity-row" key={attempt.attemptId}>
+              <span className="activity-copy">
+                <strong>Regu {attempt.teamName}</strong>
+                <span>
+                  {attempt.answeredCount}/{attempt.questionCount} soal terjawab ·{" "}
+                  {attempt.violationCount}/3 pelanggaran
+                  {attempt.lockedAt ? " · CBT terkunci" : ""}
+                </span>
+              </span>
+              {attempt.lockedAt ? (
+                <button
+                  className="button button-small"
+                  type="button"
+                  disabled={Boolean(releasingAttemptId)}
+                  onClick={() =>
+                    void authorizeContinuation(attempt.attemptId)
+                  }
+                >
+                  <CheckCircle2 aria-hidden="true" />
+                  {releasingAttemptId === attempt.attemptId
+                    ? "Membuka…"
+                    : "Izinkan lanjut"}
+                </button>
+              ) : (
+                <span className="status-pill">Sedang mengerjakan</span>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="field-hint">Tidak ada percobaan CBT aktif saat ini.</p>
+      )}
+    </section>
+  );
+}
+
 function EventCoordination({ notify }: { notify: Notify }) {
   const {
     data,
@@ -9814,6 +10071,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
               })}
             </div>
           </section>
+          {competition?.taskType === "cbt" ? (
+            <CbtSupervision competition={competition} notify={notify} />
+          ) : null}
         </>
       )}
       {startTarget ? (
@@ -9910,6 +10170,11 @@ function EventCoordination({ notify }: { notify: Notify }) {
         data,
         submitWork,
         startCbtAttempt,
+        getCbtAttemptQuestions,
+        getCbtAttemptState,
+        saveCbtAnswers,
+        recordCbtTabViolation,
+        finalizeCbtAttemptAtDeadline,
         submitCbtAnswers,
         currentUserId,
         isConnected,
@@ -9926,11 +10191,31 @@ function EventCoordination({ notify }: { notify: Notify }) {
         getSubmission(data, currentTeamId, competitionId)?.url ?? "",
       );
       const [answers, setAnswers] = React.useState<Record<string, number>>({});
+      const [attemptState, setAttemptState] =
+        React.useState<CbtAttemptState | null>(null);
       const [fileName, setFileName] = React.useState("");
       const [quizQuestions, setQuizQuestions] = React.useState<
         CbtAttemptQuestion[]
       >([]);
       const [attemptId, setAttemptId] = React.useState("");
+      const [startingAttempt, setStartingAttempt] = React.useState(false);
+      const [answersDirty, setAnswersDirty] = React.useState(false);
+      const [autosaveRetryToken, setAutosaveRetryToken] = React.useState(0);
+      const [saveError, setSaveError] = React.useState<string | null>(null);
+      const [currentTime, setCurrentTime] = React.useState(Date.now());
+      const [finalizing, setFinalizing] = React.useState(false);
+      const [finalizationError, setFinalizationError] = React.useState<
+        string | null
+      >(null);
+      const [supervisionError, setSupervisionError] = React.useState<
+        string | null
+      >(null);
+      const answersRef = React.useRef<Record<string, number>>({});
+      const answersDirtyRef = React.useRef(false);
+      const answerRevisionRef = React.useRef(0);
+      const saveQueueRef = React.useRef<Promise<void>>(Promise.resolve());
+      const finalizingRef = React.useRef(false);
+      const pendingViolationNoticeRef = React.useRef("");
       const [quizLoading, setQuizLoading] = React.useState(false);
       const [quizError, setQuizError] = React.useState<string | null>(null);
       const [submitting, setSubmitting] = React.useState(false);
@@ -9941,7 +10226,6 @@ function EventCoordination({ notify }: { notify: Notify }) {
         if (
           !competition ||
           competition.taskType !== "cbt" ||
-          !competition.isActive ||
           !canSubmit ||
           !currentTeamId ||
           !isConnected ||
@@ -9949,20 +10233,43 @@ function EventCoordination({ notify }: { notify: Notify }) {
         ) {
           setQuizQuestions([]);
           setAttemptId("");
+          setAttemptState(null);
+          setAnswers({});
+          answersRef.current = {};
+          answersDirtyRef.current = false;
+          setAnswersDirty(false);
           setQuizLoading(false);
           setQuizError(null);
           return;
         }
 
         let isCurrent = true;
+        setQuizQuestions([]);
+        setAttemptId("");
+        setAttemptState(null);
+        setAnswers({});
+        answersRef.current = {};
+        answersDirtyRef.current = false;
+        setAnswersDirty(false);
         setQuizLoading(true);
         setQuizError(null);
-        startCbtAttempt(competition.id)
-          .then((questions) => {
+        Promise.all([
+          getCbtAttemptState(competition.id),
+          getCbtAttemptQuestions(competition.id),
+        ])
+          .then(([state, questions]) => {
             if (!isCurrent) return;
+            if (state && !questions.length) {
+              throw new Error("Percobaan CBT tidak memiliki soal yang tersedia.");
+            }
+            setAttemptState(state);
             setQuizQuestions(questions);
-            setAttemptId(questions[0]?.attemptId ?? "");
-            setAnswers({});
+            setAttemptId(state?.attemptId ?? "");
+            setAnswers(state?.answers ?? {});
+            answersRef.current = state?.answers ?? {};
+            answersDirtyRef.current = false;
+            setAnswersDirty(false);
+            answerRevisionRef.current = state?.answerRevision ?? 0;
           })
           .catch((error: unknown) => {
             if (!isCurrent) return;
@@ -9983,11 +10290,278 @@ function EventCoordination({ notify }: { notify: Notify }) {
       }, [
         canSubmit,
         competition?.id,
-        competition?.isActive,
         competition?.taskType,
         currentTeamId,
+        getCbtAttemptQuestions,
+        getCbtAttemptState,
         isConnected,
-        startCbtAttempt,
+        submission?.submitted,
+      ]);
+
+      const saveAnswerSnapshot = React.useCallback(
+        (snapshot: Record<string, number>, revision: number) => {
+          const saving = saveQueueRef.current.then(async () => {
+            const savedRevision = await saveCbtAnswers(
+              attemptId,
+              snapshot,
+              revision,
+            );
+            answerRevisionRef.current = Math.max(
+              answerRevisionRef.current,
+              savedRevision,
+            );
+            setAttemptState((current) =>
+              current
+                ? { ...current, answerRevision: savedRevision }
+                : current,
+            );
+            if (revision === answerRevisionRef.current) {
+              answersDirtyRef.current = false;
+              setAnswersDirty(false);
+            }
+            setSaveError(null);
+          });
+          saveQueueRef.current = saving.then(
+            () => undefined,
+            () => undefined,
+          );
+          return saving;
+        },
+        [attemptId, saveCbtAnswers],
+      );
+
+      React.useEffect(() => {
+        if (
+          !attemptId ||
+          !answersDirty ||
+          !answersDirtyRef.current ||
+          attemptState?.lockedAt
+        ) {
+          return;
+        }
+        const revision = answerRevisionRef.current;
+        const snapshot = { ...answers };
+        let retryTimeout = 0;
+        const timeout = window.setTimeout(() => {
+          void saveAnswerSnapshot(snapshot, revision).catch((error: unknown) => {
+            console.error("Gagal menyimpan jawaban CBT secara otomatis.", error);
+            setSaveError(
+              error instanceof Error
+                ? error.message
+                : "Autosimpan jawaban CBT gagal.",
+            );
+            retryTimeout = window.setTimeout(() => {
+              if (answersDirtyRef.current) {
+                setAutosaveRetryToken((current) => current + 1);
+              }
+            }, 3000);
+          });
+        }, 400);
+        return () => {
+          window.clearTimeout(timeout);
+          window.clearTimeout(retryTimeout);
+        };
+      }, [
+        answers,
+        answersDirty,
+        attemptId,
+        attemptState?.lockedAt,
+        autosaveRetryToken,
+        saveAnswerSnapshot,
+      ]);
+
+      React.useEffect(() => {
+        if (!attemptId || !attemptState || submission?.submitted) return;
+        let reportingViolation = false;
+        const handleVisibilityChange = () => {
+          if (document.visibilityState === "visible") {
+            if (pendingViolationNoticeRef.current) {
+              notify(pendingViolationNoticeRef.current);
+              pendingViolationNoticeRef.current = "";
+            }
+            return;
+          }
+          if (reportingViolation) return;
+          reportingViolation = true;
+          void (async () => {
+            try {
+              if (answersDirtyRef.current) {
+                try {
+                  await saveAnswerSnapshot(
+                    { ...answersRef.current },
+                    answerRevisionRef.current,
+                  );
+                } catch (error) {
+                  console.error(
+                    "Autosimpan sebelum pencatatan pelanggaran CBT gagal.",
+                    error,
+                  );
+                  setSaveError(
+                    error instanceof Error
+                      ? error.message
+                      : "Autosimpan sebelum pelanggaran CBT gagal.",
+                  );
+                }
+              }
+              const violation = await recordCbtTabViolation(attemptId);
+              setAttemptState((current) =>
+                current
+                  ? {
+                      ...current,
+                      violationCount: violation.violationCount,
+                      lockedAt: violation.lockedAt,
+                    }
+                  : current,
+              );
+              const message = violation.lockedAt
+                ? "CBT dikunci setelah tiga kali berganti tab. Tunggu Panitia mengizinkan kamu melanjutkan."
+                : `Peringatan: terdeteksi berganti tab (${violation.violationCount}/3). Pelanggaran ketiga akan mengunci CBT.`;
+              if (document.visibilityState === "visible") notify(message, Boolean(violation.lockedAt));
+              else pendingViolationNoticeRef.current = message;
+            } catch (error) {
+              console.error("Gagal mencatat pelanggaran tab CBT.", error);
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : "Pelanggaran tab CBT gagal dicatat.";
+              if (document.visibilityState === "visible") notify(message, true);
+              else pendingViolationNoticeRef.current = message;
+            } finally {
+              reportingViolation = false;
+            }
+          })();
+        };
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        return () =>
+          document.removeEventListener(
+            "visibilitychange",
+            handleVisibilityChange,
+          );
+      }, [
+        attemptId,
+        attemptState,
+        notify,
+        recordCbtTabViolation,
+        saveAnswerSnapshot,
+        submission?.submitted,
+      ]);
+
+      const beginCbtAttempt = async () => {
+        if (!competition || competition.taskType !== "cbt") return;
+        try {
+          setStartingAttempt(true);
+          setQuizError(null);
+          const questions = await startCbtAttempt(competition.id);
+          const state = await getCbtAttemptState(competition.id);
+          if (!state || !questions.length) {
+            throw new Error("Percobaan CBT tidak berhasil dimulai.");
+          }
+          setAttemptState(state);
+          setQuizQuestions(questions);
+          setAttemptId(state.attemptId);
+          setAnswers(state.answers);
+          answersRef.current = state.answers;
+          answersDirtyRef.current = false;
+          setAnswersDirty(false);
+          answerRevisionRef.current = state.answerRevision;
+        } catch (error) {
+          console.error("Gagal memulai CBT.", error);
+          setQuizError(
+            error instanceof Error ? error.message : "CBT gagal dimulai.",
+          );
+        } finally {
+          setStartingAttempt(false);
+        }
+      };
+
+      React.useEffect(() => {
+        if (
+          !attemptState?.lockedAt ||
+          !attemptId ||
+          submission?.submitted
+        ) {
+          return;
+        }
+        const poll = window.setInterval(() => {
+          void getCbtAttemptState(competitionId)
+            .then((state) => {
+              if (!state) return;
+              setAttemptState((current) => {
+                if (!current) return current;
+                if (current.lockedAt && !state.lockedAt) {
+                  notify("Panitia mengizinkan CBT dilanjutkan.", false);
+                  setSupervisionError(null);
+                }
+                return {
+                  ...current,
+                  violationCount: state.violationCount,
+                  lockedAt: state.lockedAt,
+                };
+              });
+            })
+            .catch((error: unknown) => {
+              console.error("Gagal memeriksa status pengawasan CBT.", error);
+              setSupervisionError(
+                error instanceof Error
+                  ? error.message
+                  : "Status pengawasan CBT gagal diperiksa.",
+              );
+            });
+        }, 3000);
+        return () => window.clearInterval(poll);
+      }, [
+        attemptId,
+        attemptState?.lockedAt,
+        competitionId,
+        getCbtAttemptState,
+        notify,
+        submission?.submitted,
+      ]);
+
+      React.useEffect(() => {
+        if (!attemptState?.deadlineAt || !attemptId || submission?.submitted) {
+          return;
+        }
+        let timeout = 0;
+        const tick = () => {
+          const now = Date.now();
+          setCurrentTime(now);
+          const remaining = Date.parse(attemptState.deadlineAt) - now;
+          if (remaining > 0) {
+            timeout = window.setTimeout(tick, 1000);
+            return;
+          }
+          if (finalizingRef.current) return;
+          finalizingRef.current = true;
+          setFinalizing(true);
+          void finalizeCbtAttemptAtDeadline(attemptId)
+            .then((score) => {
+              setFinalizationError(null);
+              notify(
+                `Waktu CBT habis. Jawaban dikirim otomatis. Nilai: ${score.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%.`,
+              );
+            })
+            .catch((error: unknown) => {
+              console.error("Gagal mengirim otomatis jawaban CBT.", error);
+              setFinalizationError(
+                error instanceof Error
+                  ? error.message
+                  : "Pengiriman otomatis CBT belum berhasil.",
+              );
+              timeout = window.setTimeout(tick, 5000);
+            })
+            .finally(() => {
+              finalizingRef.current = false;
+              setFinalizing(false);
+            });
+        };
+        timeout = window.setTimeout(tick, 1000);
+        return () => window.clearTimeout(timeout);
+      }, [
+        attemptId,
+        attemptState?.deadlineAt,
+        finalizeCbtAttemptAtDeadline,
+        notify,
         submission?.submitted,
       ]);
 
@@ -10007,7 +10581,10 @@ function EventCoordination({ notify }: { notify: Notify }) {
 
       const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        if (!competition.isActive) {
+        if (
+          !competition.isActive &&
+          !(competition.taskType === "cbt" && attemptId)
+        ) {
           notify("Tugas ini belum dirilis panitia.", true);
           return;
         }
@@ -10018,6 +10595,23 @@ function EventCoordination({ notify }: { notify: Notify }) {
         try {
           setSubmitting(true);
           if (competition.taskType === "cbt") {
+            if (attemptState?.lockedAt) {
+              notify(
+                "CBT terkunci. Tunggu Panitia mengizinkan kamu melanjutkan.",
+                true,
+              );
+              return;
+            }
+            if (
+              attemptState?.deadlineAt &&
+              Date.parse(attemptState.deadlineAt) <= Date.now()
+            ) {
+              notify(
+                "Waktu CBT sudah habis. Jawaban akan dikirim otomatis.",
+                true,
+              );
+              return;
+            }
             if (
               !attemptId ||
               quizQuestions.length === 0 ||
@@ -10028,7 +10622,16 @@ function EventCoordination({ notify }: { notify: Notify }) {
               notify("Jawab semua soal sebelum mengirim tugas.", true);
               return;
             }
-            const score = await submitCbtAnswers(attemptId, answers);
+            if (answersDirtyRef.current) {
+              await saveAnswerSnapshot(
+                { ...answersRef.current },
+                answerRevisionRef.current,
+              );
+            }
+            const score = await submitCbtAnswers(
+              attemptId,
+              answersRef.current,
+            );
             notify(
               `Jawaban berhasil dikirim. Nilai otomatis: ${score.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%.`,
             );
@@ -10059,6 +10662,27 @@ function EventCoordination({ notify }: { notify: Notify }) {
         upload: "Unggah hasil atau tautan",
         live: "Penilaian langsung di pos",
       };
+      const timeRemaining = attemptState?.deadlineAt
+        ? Math.max(0, Date.parse(attemptState.deadlineAt) - currentTime)
+        : 0;
+      const updateAnswer = (questionId: string, optionIndex: number) => {
+        if (
+          attemptState?.lockedAt ||
+          !attemptState?.deadlineAt ||
+          Date.parse(attemptState.deadlineAt) <= Date.now()
+        ) {
+          return;
+        }
+        const nextAnswers = {
+          ...answersRef.current,
+          [questionId]: optionIndex,
+        };
+        answersRef.current = nextAnswers;
+        answerRevisionRef.current += 1;
+        answersDirtyRef.current = true;
+        setAnswers(nextAnswers);
+        setAnswersDirty(true);
+      };
 
       return (
         <>
@@ -10084,7 +10708,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 {taskTypeCopy[competition.taskType]}
               </div>
               <p className="submission-instructions">{competition.description}</p>
-              {!competition.isActive ? (
+              {!competition.isActive &&
+              !(competition.taskType === "cbt" && attemptId) ? (
                 <div className="notice" role="status">
                   <Clock3 aria-hidden="true" />
                   <p>Panitia belum merilis tugas ini. Coba kembali setelah ada pengumuman.</p>
@@ -10116,39 +10741,121 @@ function EventCoordination({ notify }: { notify: Notify }) {
                           <CircleHelp aria-hidden="true" />
                           <p>{quizError}</p>
                         </div>
+                      ) : !isConnected ? (
+                        <div className="notice" role="note">
+                          <CircleHelp aria-hidden="true" />
+                          <p>CBT memerlukan koneksi internet agar jawaban tersimpan dan diawasi panitia.</p>
+                        </div>
+                      ) : !attemptId ? (
+                        <div className="form-stack">
+                          <p className="field-hint">
+                            Durasi ujian:{" "}
+                            {competition.cbtDurationMinutes
+                              ? `${competition.cbtDurationMinutes} menit`
+                              : "belum diatur"}
+                            . Waktu mulai dihitung setelah kamu menekan Mulai CBT.
+                          </p>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={
+                              startingAttempt ||
+                              !competition.isActive ||
+                              !competition.cbtDurationMinutes
+                            }
+                            onClick={() => void beginCbtAttempt()}
+                          >
+                            <BookOpen aria-hidden="true" />
+                            {startingAttempt ? "Memulai CBT…" : "Mulai CBT"}
+                          </button>
+                        </div>
                       ) : (
                         <>
+                          <div className="activity-row">
+                            <span className="activity-copy">
+                              <strong>Sisa waktu</strong>
+                              <span>
+                                {Math.floor(timeRemaining / 60000)
+                                  .toString()
+                                  .padStart(2, "0")}
+                                :
+                                {Math.floor((timeRemaining % 60000) / 1000)
+                                  .toString()
+                                  .padStart(2, "0")}
+                              </span>
+                            </span>
+                            <Clock3 aria-hidden="true" />
+                          </div>
+                          <p className="field-hint">
+                            Pindah tab dihitung saat halaman CBT tidak terlihat. Pelanggaran: {attemptState?.violationCount ?? 0}/3. Peringatan ketiga mengunci ujian sampai Panitia mengizinkan kamu melanjutkan.
+                          </p>
+                          {attemptState?.lockedAt ? (
+                            <div className="notice auth-error" role="alert">
+                              <LockKeyhole aria-hidden="true" />
+                              <p>Jawaban dibekukan. Tunggu Panitia yang ditugaskan membuka kembali ujian.</p>
+                            </div>
+                          ) : null}
+                          {finalizing ? (
+                            <p role="status">Waktu habis. Mengirim jawaban otomatis…</p>
+                          ) : null}
+                          {finalizationError ? (
+                            <div className="notice auth-error" role="alert">
+                              <CircleHelp aria-hidden="true" />
+                              <p>Pengiriman otomatis belum selesai: {finalizationError}</p>
+                            </div>
+                          ) : null}
+                          {saveError ? (
+                            <div className="notice auth-error" role="alert">
+                              <CircleHelp aria-hidden="true" />
+                              <p>Autosimpan gagal: {saveError}</p>
+                            </div>
+                          ) : (
+                            <p className="field-hint" role="status">
+                              {answersDirty ? "Menyimpan jawaban…" : "Jawaban tersimpan otomatis."}
+                            </p>
+                          )}
+                          {supervisionError ? (
+                            <div className="notice auth-error" role="alert">
+                              <CircleHelp aria-hidden="true" />
+                              <p>Status izin Panitia gagal diperiksa: {supervisionError}</p>
+                            </div>
+                          ) : null}
                           <p className="field-hint">
                             Pilih satu jawaban pada setiap soal. Nilai akhir
                             dihitung sebagai persentase jawaban benar.
                           </p>
                           {quizQuestions.map((question) => (
-                        <fieldset className="quiz-question" key={question.questionId}>
-                          <legend>
-                            <strong>{question.position}.</strong> {question.prompt}
-                          </legend>
-                          <div className="quiz-options">
-                            {question.options.map((option, optionIndex) => (
-                              <label className="quiz-option" key={optionIndex}>
-                                <input
-                                  type="radio"
-                                  name={`question-${question.questionId}`}
-                                  value={optionIndex}
-                                  checked={answers[question.questionId] === optionIndex}
-                                  onChange={() =>
-                                    setAnswers((current) => ({
-                                      ...current,
-                                      [question.questionId]: optionIndex,
-                                    }))
-                                  }
-                                />
-                                <span>
-                                  {String.fromCharCode(65 + optionIndex)}. {option}
-                                </span>
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
+                            <fieldset
+                              className="quiz-question"
+                              key={question.questionId}
+                              disabled={
+                                Boolean(attemptState?.lockedAt) ||
+                                timeRemaining <= 0 ||
+                                finalizing
+                              }
+                            >
+                              <legend>
+                                <strong>{question.position}.</strong> {question.prompt}
+                              </legend>
+                              <div className="quiz-options">
+                                {question.options.map((option, optionIndex) => (
+                                  <label className="quiz-option" key={optionIndex}>
+                                    <input
+                                      type="radio"
+                                      name={`question-${question.questionId}`}
+                                      value={optionIndex}
+                                      checked={answers[question.questionId] === optionIndex}
+                                      onChange={() =>
+                                        updateAnswer(question.questionId, optionIndex)
+                                      }
+                                    />
+                                    <span>
+                                      {String.fromCharCode(65 + optionIndex)}. {option}
+                                    </span>
+                                  </label>
+                                ))}
+                              </div>
+                            </fieldset>
                           ))}
                         </>
                       )}
@@ -10635,6 +11342,19 @@ function EventCoordination({ notify }: { notify: Notify }) {
       const [password, setPassword] = React.useState("");
       const [busy, setBusy] = React.useState(false);
       const [errorMessage, setErrorMessage] = React.useState("");
+      const [deviceNotice, setDeviceNotice] = React.useState("");
+      React.useEffect(() => {
+        const reason = new URLSearchParams(window.location.search).get("device");
+        if (reason === "blocked") {
+          setDeviceNotice(
+            "Perangkat ini bukan perangkat terdaftar untuk akun tersebut. Hubungi operator untuk mereset perangkat, lalu masuk kembali.",
+          );
+        } else if (reason === "unregistered") {
+          setDeviceNotice(
+            "Perangkat ini belum terdaftar. Lanjutkan login untuk mendaftarkannya; jika akun sudah terikat ke perangkat lain, hubungi operator untuk melakukan reset.",
+          );
+        }
+      }, []);
       const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setBusy(true);
@@ -10683,6 +11403,11 @@ function EventCoordination({ notify }: { notify: Notify }) {
                   ? "Masuk menggunakan akun yang telah dibuat dan dibagikan oleh operator."
                   : "Akses akun sedang dinonaktifkan sampai koneksi Supabase disiapkan."}
               </p>
+              {deviceNotice ? (
+                <div className="notice" role="status">
+                  <p>{deviceNotice}</p>
+                </div>
+              ) : null}
               {!isConnected ? (
                 <div className="notice auth-error" role="alert">
                   <CircleHelp aria-hidden="true" />

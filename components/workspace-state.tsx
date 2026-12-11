@@ -43,6 +43,7 @@ export interface Competition {
   participantsPerTeam: number;
   pinruOnly: boolean;
   isActive: boolean;
+  cbtDurationMinutes: number | null;
   leaderboardPublished?: boolean;
   currentQuestionSetId: string | null;
 }
@@ -69,6 +70,27 @@ export interface CbtAttemptQuestion {
   position: number;
   prompt: string;
   options: [string, string, string, string];
+}
+
+export interface CbtAttemptState {
+  attemptId: string;
+  answers: Record<string, number>;
+  answerRevision: number;
+  deadlineAt: string;
+  violationCount: number;
+  lockedAt: string | null;
+}
+
+export interface CbtProctorAttempt {
+  attemptId: string;
+  teamId: string;
+  teamName: string;
+  startedAt: string;
+  deadlineAt: string;
+  violationCount: number;
+  lockedAt: string | null;
+  questionCount: number;
+  answeredCount: number;
 }
 
 export interface School {
@@ -342,6 +364,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
   {
     id: "sandi-morse",
@@ -353,6 +376,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
   {
     id: "p3k",
@@ -364,6 +388,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
   {
     id: "sandi-pramuka",
@@ -375,6 +400,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
   {
     id: "islamiyah",
@@ -386,6 +412,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
   {
     id: "yel-yel",
@@ -397,6 +424,7 @@ export const COMPETITIONS: Competition[] = [
     pinruOnly: false,
     isActive: true,
     currentQuestionSetId: null,
+    cbtDurationMinutes: null,
   },
 ];
 
@@ -1009,6 +1037,7 @@ async function loadSupabaseWorkspace(
         participantsPerTeam: competition.participants_per_team,
         pinruOnly: competition.pinru_only,
         isActive: competition.is_active,
+        cbtDurationMinutes: competition.cbt_duration_minutes,
         leaderboardPublished: competition.leaderboard_published,
         currentQuestionSetId: competition.current_question_set_id,
       })),
@@ -1084,6 +1113,7 @@ interface WorkspaceContextValue {
       | "criteria"
       | "participantsPerTeam"
       | "pinruOnly"
+      | "cbtDurationMinutes"
     >,
   ) => Promise<void>;
   deleteCompetition: (competitionId: string) => Promise<void>;
@@ -1140,6 +1170,25 @@ interface WorkspaceContextValue {
     questions: CbtQuestionDraft[],
   ) => Promise<void>;
   startCbtAttempt: (competitionId: string) => Promise<CbtAttemptQuestion[]>;
+  getCbtAttemptQuestions: (
+    competitionId: string,
+  ) => Promise<CbtAttemptQuestion[]>;
+  getCbtAttemptState: (
+    competitionId: string,
+  ) => Promise<CbtAttemptState | null>;
+  saveCbtAnswers: (
+    attemptId: string,
+    answers: Record<string, number>,
+    revision: number,
+  ) => Promise<number>;
+  recordCbtTabViolation: (
+    attemptId: string,
+  ) => Promise<{ violationCount: number; lockedAt: string | null }>;
+  getCbtProctorAttempts: (
+    competitionId: string,
+  ) => Promise<CbtProctorAttempt[]>;
+  releaseCbtAttemptLock: (attemptId: string) => Promise<void>;
+  finalizeCbtAttemptAtDeadline: (attemptId: string) => Promise<number>;
   submitCbtAnswers: (
     attemptId: string,
     answers: Record<string, number>,
@@ -1442,11 +1491,53 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         await refreshRemoteData(session?.user.id ?? null);
       },
       signIn: async (loginId, password) => {
+        const devicePreparation = await fetch("/api/auth/device", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "prepare" }),
+        });
+        if (!devicePreparation.ok) {
+          throw new Error("Perangkat gagal disiapkan untuk proses login.");
+        }
+
         const { error } = await requireClient().auth.signInWithPassword({
           email: loginIdToAuthEmail(loginId),
           password,
         });
         if (error) throw error;
+
+        try {
+          const response = await fetch("/api/auth/device", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "bind" }),
+          });
+          const payload: unknown = await response.json();
+          if (!response.ok) {
+            const message =
+              typeof payload === "object" &&
+              payload !== null &&
+              "error" in payload &&
+              typeof payload.error === "string"
+                ? payload.error
+                : "Pendaftaran perangkat gagal.";
+            throw new Error(message);
+          }
+        } catch (bindingError) {
+          const { error: signOutError } = await requireClient().auth.signOut({
+            scope: "local",
+          });
+          if (signOutError) {
+            console.error(
+              "Sesi login lokal gagal diakhiri setelah pendaftaran perangkat ditolak.",
+              signOutError,
+            );
+            throw new Error(
+              "Pendaftaran perangkat gagal dan sesi lokal tidak dapat diakhiri. Muat ulang halaman sebelum mencoba lagi.",
+            );
+          }
+          throw bindingError;
+        }
       },
       signOut: async () => {
         const { error } = await requireClient().auth.signOut();
@@ -1569,6 +1660,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             participants_per_team: competition.participantsPerTeam,
             pinru_only: competition.pinruOnly,
             is_active: competition.isActive,
+            cbt_duration_minutes: competition.cbtDurationMinutes,
           });
           if (error) throw error;
         }
@@ -1590,6 +1682,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               task_type: changes.taskType,
               participants_per_team: changes.participantsPerTeam,
               pinru_only: changes.pinruOnly,
+              cbt_duration_minutes: changes.cbtDurationMinutes,
               criteria:
                 changes.taskType === "cbt"
                   ? []
@@ -2332,12 +2425,164 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           };
         });
       },
+      getCbtAttemptQuestions: async (competitionId) => {
+        const { data: attemptQuestions, error } = await requireClient().rpc(
+          "get_cbt_attempt_questions",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        if (!attemptQuestions?.length) return [];
+        const attemptId = attemptQuestions[0].attempt_id;
+        return attemptQuestions.map((question) => {
+          if (
+            question.attempt_id !== attemptId ||
+            question.options.length !== 4 ||
+            question.options.some((option) => typeof option !== "string")
+          ) {
+            throw new Error("Data soal CBT dari Supabase tidak valid.");
+          }
+          return {
+            attemptId,
+            questionId: question.question_id,
+            position: question.position,
+            prompt: question.prompt,
+            options: [
+              question.options[0],
+              question.options[1],
+              question.options[2],
+              question.options[3],
+            ],
+          };
+        });
+      },
+      getCbtAttemptState: async (competitionId) => {
+        const { data: attemptState, error } = await requireClient().rpc(
+          "get_cbt_attempt_state",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        const state = attemptState?.[0];
+        if (!state) return null;
+        if (!state.attempt_id || !state.deadline_at) {
+          throw new Error("Status percobaan CBT dari Supabase tidak valid.");
+        }
+        const answers: Record<string, number> = {};
+        if (
+          typeof state.answers !== "object" ||
+          state.answers === null ||
+          Array.isArray(state.answers)
+        ) {
+          throw new Error("Jawaban tersimpan CBT dari Supabase tidak valid.");
+        }
+        for (const [questionId, answer] of Object.entries(state.answers)) {
+          if (
+            typeof answer !== "number" ||
+            !Number.isInteger(answer) ||
+            answer < 1 ||
+            answer > 4
+          ) {
+            throw new Error("Pilihan jawaban CBT tersimpan tidak valid.");
+          }
+          answers[questionId] = answer - 1;
+        }
+        return {
+          attemptId: state.attempt_id,
+          answers,
+          answerRevision: state.answer_revision,
+          deadlineAt: state.deadline_at,
+          violationCount: state.violation_count,
+          lockedAt: state.locked_at,
+        };
+      },
+      saveCbtAnswers: async (attemptId, answers, revision) => {
+        const selectedAnswers: Record<string, number> = {};
+        for (const [questionId, answer] of Object.entries(answers)) {
+          if (!Number.isInteger(answer) || answer < 0 || answer > 3) {
+            throw new Error("Pilihan jawaban CBT tidak valid.");
+          }
+          selectedAnswers[questionId] = answer + 1;
+        }
+        const { data: savedRevision, error } = await requireClient().rpc(
+          "save_cbt_answers",
+          {
+            target_attempt_id: attemptId,
+            selected_answers: selectedAnswers,
+            client_revision: revision,
+          },
+        );
+        if (error) throw error;
+        if (!Number.isInteger(savedRevision) || savedRevision < revision) {
+          throw new Error("Revisi autosimpan CBT dari Supabase tidak valid.");
+        }
+        return savedRevision;
+      },
+      recordCbtTabViolation: async (attemptId) => {
+        const { data: result, error } = await requireClient().rpc(
+          "record_cbt_tab_violation",
+          { target_attempt_id: attemptId },
+        );
+        if (error) throw error;
+        const violation = result?.[0];
+        if (!violation || !Number.isInteger(violation.violation_count)) {
+          throw new Error("Status pelanggaran CBT dari Supabase tidak valid.");
+        }
+        return {
+          violationCount: violation.violation_count,
+          lockedAt: violation.locked_at,
+        };
+      },
+      getCbtProctorAttempts: async (competitionId) => {
+        const { data: attempts, error } = await requireClient().rpc(
+          "get_cbt_proctor_attempts",
+          { target_competition_id: competitionId },
+        );
+        if (error) throw error;
+        return (attempts ?? []).map((attempt) => ({
+          attemptId: attempt.attempt_id,
+          teamId: attempt.team_id,
+          teamName: attempt.team_name,
+          startedAt: attempt.started_at,
+          deadlineAt: attempt.deadline_at,
+          violationCount: attempt.violation_count,
+          lockedAt: attempt.locked_at,
+          questionCount: attempt.question_count,
+          answeredCount: attempt.answered_count,
+        }));
+      },
+      releaseCbtAttemptLock: async (attemptId) => {
+        const { data: released, error } = await requireClient().rpc(
+          "release_cbt_attempt_lock",
+          { target_attempt_id: attemptId },
+        );
+        if (error) throw error;
+        if (released !== true) {
+          throw new Error("Percobaan CBT tidak sedang terkunci.");
+        }
+      },
+      finalizeCbtAttemptAtDeadline: async (attemptId) => {
+        const { data: score, error } = await requireClient().rpc(
+          "finalize_cbt_attempt_at_deadline",
+          { target_attempt_id: attemptId },
+        );
+        if (error) throw error;
+        if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 100) {
+          throw new Error("Nilai finalisasi CBT dari Supabase tidak valid.");
+        }
+        await refreshRemoteData(session?.user.id ?? null);
+        return score;
+      },
       submitCbtAnswers: async (attemptId, answers) => {
+        const selectedAnswers = Object.fromEntries(
+          Object.entries(answers).map(([questionId, answer]) => [
+            questionId,
+            answer + 1,
+          ]),
+        );
         const { data: score, error } = await requireClient().rpc(
           "submit_cbt_answers",
           {
             target_attempt_id: attemptId,
-            selected_answers: answers,
+            selected_answers: selectedAnswers,
           },
         );
         if (error) throw error;

@@ -100,6 +100,7 @@ function accountResponse(
   profile: AccountRow,
   membership?: MembershipRow,
   companionTeamId?: string,
+  deviceRegistered = false,
 ) {
   return {
     id: profile.id,
@@ -110,6 +111,7 @@ function accountResponse(
     teamId: membership?.team_id ?? companionTeamId ?? null,
     isPinru: membership?.is_pinru ?? false,
     isActive: profile.is_active,
+    deviceRegistered,
   };
 }
 
@@ -148,30 +150,45 @@ async function getAccounts(projectUrl: string) {
     select: "id,pendamping_id",
     pendamping_id: "not.is.null",
   });
-  const [profiles, memberships, companionTeams] = await Promise.all([
-    adminRequest(
-      projectUrl,
-      `/rest/v1/profiles?${profilesQuery}`,
-      "GET",
-    ),
-    adminRequest(
-      projectUrl,
-      `/rest/v1/team_members?${membershipsQuery}`,
-      "GET",
-    ),
-    adminRequest(
-      projectUrl,
-      `/rest/v1/teams?${companionTeamsQuery}`,
-      "GET",
-    ),
-  ]);
+  const deviceBindingsQuery = new URLSearchParams({
+    select: "user_id",
+  });
+  const [profiles, memberships, companionTeams, deviceBindings] =
+    await Promise.all([
+      adminRequest(
+        projectUrl,
+        `/rest/v1/profiles?${profilesQuery}`,
+        "GET",
+      ),
+      adminRequest(
+        projectUrl,
+        `/rest/v1/team_members?${membershipsQuery}`,
+        "GET",
+      ),
+      adminRequest(
+        projectUrl,
+        `/rest/v1/teams?${companionTeamsQuery}`,
+        "GET",
+      ),
+      adminRequest(
+        projectUrl,
+        `/rest/v1/account_device_bindings?${deviceBindingsQuery}`,
+        "GET",
+      ),
+    ]);
   if (
     !Array.isArray(profiles) ||
     !Array.isArray(memberships) ||
-    !Array.isArray(companionTeams)
+    !Array.isArray(companionTeams) ||
+    !Array.isArray(deviceBindings)
   ) {
     throw new Error("Respons daftar akun dari Supabase tidak valid.");
   }
+  const accountsWithRegisteredDevice = new Set(
+    deviceBindings.flatMap((row) =>
+      isRecord(row) && typeof row.user_id === "string" ? [row.user_id] : [],
+    ),
+  );
   const membershipsByUser = new Map(
     memberships
       .filter(
@@ -222,6 +239,7 @@ async function getAccounts(projectUrl: string) {
         profile,
         membershipsByUser.get(profile.id),
         teamsByCompanion.get(profile.id),
+        accountsWithRegisteredDevice.has(profile.id),
       ),
     ];
   });
@@ -602,6 +620,31 @@ export async function PATCH(request: NextRequest) {
       return jsonResponse({ temporaryPassword });
     }
 
+    if (body.action === "reset-device") {
+      const profileQuery = new URLSearchParams({
+        id: `eq.${body.userId}`,
+        select: "id",
+      });
+      const profiles = await adminRequest(
+        auth.projectUrl,
+        `/rest/v1/profiles?${profileQuery}`,
+        "GET",
+      );
+      if (!Array.isArray(profiles) || !isRecord(profiles[0])) {
+        return jsonResponse({ error: "Akun tidak ditemukan." }, 404);
+      }
+
+      const deviceBindingQuery = new URLSearchParams({
+        user_id: `eq.${body.userId}`,
+      });
+      await adminRequest(
+        auth.projectUrl,
+        `/rest/v1/account_device_bindings?${deviceBindingQuery}`,
+        "DELETE",
+      );
+      return jsonResponse({ deviceRegistered: false });
+    }
+
     if (body.action === "toggle-active") {
       if (typeof body.isActive !== "boolean") {
         return jsonResponse({ error: "Status aktif akun tidak valid." }, 400);
@@ -697,6 +740,16 @@ export async function PATCH(request: NextRequest) {
         },
         "return=representation",
       );
+      if (body.role !== "peserta" && body.role !== "pendamping_regu") {
+        const deviceBindingQuery = new URLSearchParams({
+          user_id: `eq.${body.userId}`,
+        });
+        await adminRequest(
+          auth.projectUrl,
+          `/rest/v1/account_device_bindings?${deviceBindingQuery}`,
+          "DELETE",
+        );
+      }
       if (body.role !== "peserta") {
         const membershipQuery = new URLSearchParams({
           user_id: `eq.${body.userId}`,
