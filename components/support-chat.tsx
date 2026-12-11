@@ -13,7 +13,7 @@ const welcomeMessage: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Halo! Saya asisten bantuan LT-1. Ada yang ingin ditanyakan tentang penggunaan aplikasi?",
+    "Halo! Saya elte.ai, asisten bantuan LT-1. Ada yang ingin ditanyakan tentang penggunaan aplikasi?",
 };
 
 export function SupportChat({
@@ -129,7 +129,7 @@ export function SupportChat({
           <Bot />
         </span>
         <div className="support-chat-heading">
-          <strong id="support-chat-title">Bantuan LT-1</strong>
+          <strong id="support-chat-title">elte.ai</strong>
           <span>Asisten AI · Informasi bisa keliru</span>
         </div>
         <button

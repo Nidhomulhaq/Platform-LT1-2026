@@ -757,7 +757,7 @@ function WorkspaceFrame({
                 <CircleHelp aria-hidden="true" />
                 <p>
                   <strong>Perlu bantuan?</strong>
-                  Tanya asisten tentang aplikasi dan mekanisme lomba.
+                  Tanya elte.ai tentang aplikasi dan mekanisme lomba.
                 </p>
               </button>
             ) : (
@@ -5693,6 +5693,7 @@ function AccountManagement({ notify }: { notify: Notify }) {
                           }
                         >
                           <option value="peserta">Peserta</option>
+                          <option value="pendamping_regu">Pendamping regu</option>
                           <option value="panitia">Panitia</option>
                           <option value="juri">Juri</option>
                           <option value="operator">Operator</option>

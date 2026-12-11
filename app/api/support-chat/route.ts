@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
           {
             role: "system",
             content:
-              "Kamu adalah asisten bantuan untuk aplikasi Lomba Tingkat 1 Pramuka Islamiyah 2026. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan jelas. Bantu pengguna memahami cara menggunakan aplikasi, seperti login, profil, jadwal, latihan regu, pengumpulan tugas, dan informasi umum kegiatan. Jangan mengaku dapat melihat atau mengubah akun, nilai, penugasan, atau data pribadi. Jangan mengarang jadwal, aturan, hasil, atau informasi yang tidak tersedia dalam percakapan; jika tidak yakin, arahkan pengguna menghubungi operator kegiatan. Jangan meminta kata sandi, API key, atau data sensitif.",
+              "Kamu adalah elte.ai, asisten bantuan untuk aplikasi Lomba Tingkat 1 Pramuka Islamiyah 2026. Jika ditanya nama, perkenalkan dirimu sebagai elte.ai. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan jelas. Bantu pengguna memahami cara menggunakan aplikasi, seperti login, profil, jadwal, latihan regu, pengumpulan tugas, dan informasi umum kegiatan. Jangan mengaku dapat melihat atau mengubah akun, nilai, penugasan, atau data pribadi. Jangan mengarang jadwal, aturan, hasil, atau informasi yang tidak tersedia dalam percakapan; jika tidak yakin, arahkan pengguna menghubungi operator kegiatan. Jangan meminta kata sandi, API key, atau data sensitif.",
           },
           ...messages,
         ],
@@ -122,23 +122,44 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!providerResponse.ok) {
-    console.error(
-      "Layanan asisten Yeta.ai mengembalikan status gagal.",
-      providerResponse.status,
-    );
-    return jsonResponse(
-      { error: "Asisten sedang bermasalah. Coba lagi nanti." },
-      502,
-    );
-  }
-
   let providerBody: unknown;
   try {
     providerBody = await providerResponse.json();
   } catch {
     return jsonResponse(
       { error: "Respons asisten tidak dapat dibaca. Coba lagi nanti." },
+      502,
+    );
+  }
+
+  if (!providerResponse.ok) {
+    const providerError =
+      isRecord(providerBody) &&
+      isRecord(providerBody.error) &&
+      typeof providerBody.error.message === "string"
+        ? providerBody.error.message
+        : "";
+    console.error(
+      "Layanan asisten Yeta.ai mengembalikan status gagal.",
+      providerResponse.status,
+    );
+
+    if (
+      /insufficient.*quota|quota.*(exhausted|remaining)|remaining quota/i.test(
+        providerError,
+      )
+    ) {
+      return jsonResponse(
+        {
+          error:
+            "Kuota API Yeta.ai habis. Isi ulang kuota akun Yeta.ai atau gunakan API key dengan kuota aktif.",
+        },
+        503,
+      );
+    }
+
+    return jsonResponse(
+      { error: "Asisten sedang bermasalah. Coba lagi nanti." },
       502,
     );
   }
