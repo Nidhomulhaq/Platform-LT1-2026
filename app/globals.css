@@ -6085,3 +6085,306 @@ textarea:focus-visible {
     box-shadow: 0 10px 24px rgb(34 60 104 / 9%);
   }
 }
+
+.certificate-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: var(--gap);
+  text-align: center;
+}
+
+.certificate-empty > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+}
+
+.certificate-empty h2,
+.certificate-empty p {
+  margin: 0;
+}
+
+.certificate-empty p {
+  max-width: 520px;
+  color: var(--muted);
+}
+
+.certificate-room-card,
+.certificate-issuance-panel,
+.certificate-completeness-panel,
+.certificate-history-panel {
+  margin-top: var(--gap);
+}
+
+.certificate-room-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.certificate-room-heading > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.certificate-room-heading h2 {
+  margin: 9px 0 2px;
+  font-size: 19px;
+}
+
+.certificate-room-heading p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.certificate-room-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.certificate-room-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.certificate-room-heading .button {
+  flex: none;
+}
+
+.certificate-issue-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.certificate-issue-meta div {
+  min-width: 0;
+}
+
+.certificate-issue-meta span,
+.certificate-issue-meta strong {
+  display: block;
+}
+
+.certificate-issue-meta span {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.certificate-issue-meta strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.certificate-score-table {
+  min-width: 540px;
+}
+
+.certificate-score-table td:last-child {
+  width: 140px;
+}
+
+.certificate-issuance-panel .section-heading,
+.certificate-completeness-panel .section-heading,
+.certificate-history-panel .section-heading {
+  align-items: center;
+}
+
+.certificate-issuance-panel .section-heading > div,
+.certificate-completeness-panel .section-heading > div,
+.certificate-history-panel .section-heading > div {
+  min-width: 0;
+}
+
+.certificate-issuance-panel .section-heading .button {
+  flex: none;
+}
+
+.certificate-readiness {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.certificate-readiness > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.certificate-readiness p {
+  margin: 0;
+}
+
+.certificate-readiness.is-positive {
+  color: var(--positive-ink);
+  background: var(--positive-bg);
+}
+
+.certificate-starting-serial {
+  display: grid;
+  max-width: 320px;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.certificate-starting-serial > span {
+  font-weight: 600;
+}
+
+.certificate-starting-serial small {
+  color: var(--muted);
+}
+
+.certificate-next-serial {
+  margin: 16px 0 0;
+}
+
+.certificate-team-list {
+  display: grid;
+}
+
+.certificate-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.certificate-team-row:first-child {
+  border-top: 0;
+}
+
+.certificate-team-row > div:first-child strong,
+.certificate-team-row > div:first-child span {
+  display: block;
+}
+
+.certificate-team-row > div:first-child span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.certificate-team-progress {
+  display: grid;
+  grid-template-columns: 18px auto;
+  align-items: center;
+  column-gap: 8px;
+  color: var(--warning-ink);
+}
+
+.certificate-team-progress svg {
+  width: 16px;
+  height: 16px;
+  grid-row: span 2;
+}
+
+.certificate-team-progress > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.certificate-team-progress.is-complete {
+  color: var(--positive-ink);
+}
+
+.certificate-archive-table {
+  min-width: 820px;
+}
+
+.certificate-row-actions {
+  justify-content: flex-start;
+}
+
+.certificate-row-actions .button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.certificate-archive-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.certificate-archive-empty svg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+
+.certificate-archive-empty strong {
+  color: var(--text);
+}
+
+.certificate-archive-empty span {
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .certificate-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .certificate-issuance-panel .section-heading,
+  .certificate-completeness-panel .section-heading,
+  .certificate-history-panel .section-heading {
+    align-items: flex-start;
+  }
+
+  .certificate-issuance-panel .section-heading {
+    flex-direction: column;
+  }
+
+  .certificate-issuance-panel .section-heading .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .certificate-room-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .certificate-room-heading > div:nth-child(2) {
+    width: calc(100% - 64px);
+    flex: none;
+  }
+
+  .certificate-room-heading .button {
+    width: 100%;
+  }
+
+  .certificate-issue-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .certificate-team-row {
+    align-items: flex-start;
+  }
+
+  .certificate-team-progress {
+    flex: none;
+  }
+}

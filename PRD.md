@@ -12,17 +12,17 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 * **Arsitektur Utama**: Cloud-based Web Application (Serverless & Backend-as-a-Service).
 
-* **Fokus Utama**: Transparansi nilai, akurasi rekapitulasi, penghematan waktu panitia, validasi sertifikat digital berbasis QR Code, dan apresiasi berbasis gamifikasi untuk peserta.
+* **Fokus Utama**: Transparansi nilai, akurasi rekapitulasi, penghematan waktu panitia, penerbitan sertifikat peserta, dan apresiasi berbasis gamifikasi.
 
 ## 2. Pemetaan Peran & Hak Akses (User Roles & Permissions)
 
 | Peran | ENUM Role | Deskripsi Hak Akses & Tanggung Jawab | 
 | ----- | ----- | ----- | 
-| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menetapkan urutan regu bila nilai seri, menerbitkan hasil tiap mata lomba dan leaderboard juara umum, serta mempublikasikan sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
+| **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menetapkan urutan regu bila nilai seri, menerbitkan hasil tiap mata lomba dan leaderboard juara umum, serta mengelola penerbitan dan arsip sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
 | **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi QR, melihat kembali QR sesi yang aktif, dan memantau kehadiran otomatis dari scan serta status pengumpulan tugas. |
 | **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah check-in, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
-| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengakses sertifikat setelah diterbitkan. Hasil tiap mata lomba dan leaderboard juara umum hanya terlihat setelah diterbitkan Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
-| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
+| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengunduh sertifikat pribadi setelah operator menerbitkannya melalui Ruang Kerja Sertifikat. Hasil tiap mata lomba dan leaderboard juara umum hanya terlihat setelah diterbitkan Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
+| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat, dapat mengunduh sertifikat pribadinya melalui Ruang Kerja Sertifikat setelah diterbitkan, dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
 
 ### Aturan Otorisasi yang Berlaku
 
@@ -42,7 +42,7 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 [ Backend & Database ]       : Supabase (PostgreSQL Database, Auth, & Row Level Security)
 [ Berkas Storage ]           : Supabase Storage + External Link Embed (YouTube Unlisted / Google Drive)
 [ Image Rendering Engine ]   : Node.js Serverless Canvas (@napi-rs/canvas atau Satori)
-[ Signature & Verification ] : Dynamic QR Code Electronic Signature & Public Verification Route
+[ Certificate Output ]        : Pre-signed template, generated PDF, issuance archive
 [ Hosting & Deployment ]     : Vercel Hobby Tier (SSL Gratis, Bandwidth 100GB/bulan)
 
 ```
@@ -53,7 +53,7 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 2. **Pengumpulan Berkas Ringkas (Foto)**: Batas kompresi otomatis di sisi peramban pengguna hingga maksimal 2 MB per file.
 
-3. **Generasi Sertifikat & Lencana**: Dibuat secara *on-the-fly* melalui *serverless function* saat tombol diunduh ditekan, tanpa disimpan permanen sebagai file di basis data.
+3. **Generasi Sertifikat & Lencana**: PDF dibuat saat diunduh dari template tetap dan snapshot penerbitan. Arsip menyimpan nomor, penerima, regu, predikat nilai, waktu terbit, dan riwayat penggantian; berkas PDF tidak disimpan di basis data.
 
 ## 4. Alur Kerja Utama Sistem (Core Workflows)
 
@@ -103,8 +103,8 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
             |
             v
  +------------------------------------------------------------+
- |  Dynamic Certificate Generation (School-Specific Signers) |
- |  & QR Code Digital Signature Verification Route Enabled    |
+ |  PDF Certificate Generation from a Fixed Signed Template   |
+ |  with Unique Serial Numbers and Issuance Archive             |
  +------------------------------------------------------------+
 
 ```
@@ -316,7 +316,7 @@ CREATE POLICY "Users Can Update Own Profile" ON public.profiles FOR UPDATE USING
 
 * **Hak kirim tugas**: Pinru dapat mengirim dan memperbarui tugas regu. Anggota regu lain hanya dapat melihat tugas dan statusnya.
 
-* **Section 3 - Tombol Unduh Sertifikat**: Aktif jika seluruh mata lomba telah berstatus `approved` oleh Operator.
+* **Ruang Kerja Sertifikat (`/certificates`)**: Menampilkan dan mengunduh sertifikat peserta setelah operator menerbitkannya. Pendamping regu mendapat ruang kerja yang sama pada akunnya.
 
 ### B. Dashboard Juri (`/juri`)
 
@@ -358,63 +358,45 @@ CREATE POLICY "Users Can Update Own Profile" ON public.profiles FOR UPDATE USING
 
   * Modal konfirmasi: `Setujui Nilai` atau `Minta Revisi`.
 
-* **Papan Skor & Sertifikat**: Kontrol publikasi *Leaderboard Juara Umum*, publikasi hasil setiap mata lomba, dan *Batch Certificate Access* secara terpisah.
+* **Publikasi Hasil**: Kontrol publikasi *Leaderboard Juara Umum* dan hasil setiap mata lomba.
 
-### E. Halaman Publik Verifikasi Tanda Tangan Digital (`/verify/[userId]`)
+### E. Arsip Sertifikat Operator (`/operator/certificates`)
 
-* **Akses**: Terbuka umum ketika siapapun memindai (*scan*) QR Code tanda tangan digital pada sertifikat.
+* **Penerbitan**: Operator dapat menerbitkan sertifikat untuk peserta dan pendamping regu setelah semua nilai regu pada seluruh mata lomba disahkan.
 
-* **Tampilan**:
+* **Isi**: Desain sertifikat tetap; sistem mengisi nomor seri tiga digit dengan font Lato ukuran 12, nama penerima, nama regu, dan predikat tiap mata lomba. Titik dua pada kolom nama dan regu tidak dicetak ulang.
 
-  * Status Sertifikat: `VALID & TERVERIFIKASI TERDAFTAR DI SISTEM LT-1`.
+* **Predikat nilai**: Rata-rata nilai juri yang disahkan dibulatkan ke bilangan terdekat: 0–65 `Cukup`, 66–80 `Baik`, 81–100 `Sangat Baik`.
 
-  * Detail Pemilik: Nama Peserta, Pangkalan (MI/MTs), Nama Regu, Total Skor.
+* **Nomor dan arsip**: Nomor seri berurutan dialokasikan secara atomik. Arsip menyimpan snapshot data dan status; penerbitan ulang menandai sertifikat sebelumnya sebagai diganti.
 
-  * Metadata Tanda Tangan Elektronik: Nama Kepala Madrasah & Pembina Pramuka bersangkutan, Tanggal Terbit, serta Hash Verifikasi.
+* **Pemantauan dan unduh**: Arsip melaporkan penerima yang belum memiliki sertifikat per regu dan menyediakan unduhan PDF satuan maupun ZIP untuk semua sertifikat aktif.
 
-## 7. Generator Sertifikat Digital & Tanda Tangan QR Code
+## 7. Generator dan Arsip Sertifikat PDF
 
-API Route Serverless: `/api/certificate/download?userId=[USER_ID]`
+PDF dibuat di sisi peramban menggunakan desain PNG yang disediakan, lalu diunduh dari Ruang Kerja Sertifikat atau Arsip Sertifikat Operator. Database hanya menyimpan metadata dan snapshot penerbitan, bukan berkas PDF.
 
-### Layout Canvas Potret (1080 x 1920 px)
+### Data yang diisi
 
-1. **Header (0 - 400px)**: Logo Pramuka, Logo LP Ma'arif NU, Judul "SERTIFIKAT PENGHARGAAN LT-1".
+1. Nomor seri tiga digit pada format `/SRT/PRAMUKA-ISLAMIYAH/XII/2026`, dengan serial unik.
 
-2. **Biodata (400 - 750px)**:
+2. Nama peserta atau pendamping regu.
 
-   * Nama Peserta (Bold, Font Size 48px).
+3. Nama regu penerima.
 
-   * Pangkalan / Sekolah (`profiles.schools.school_name`).
+4. Predikat nilai untuk 10 mata lomba yang tercetak pada template:
+   Tapak Tenda, Kreasi PBB, Semaphore Dance, Senam Pramuka Jilid 2, Pionering,
+   Menaksir Luas, Mini Pionering, Smart Scout Competition, Sandi Morse dan
+   Semaphore, serta Sandi LEMDIKARNU.
 
-   * Nama Regu & Kategori.
+Nama lomba pada template dipetakan ke konfigurasi database. Contohnya: `PBB
+Variasi` → `Kreasi PBB`, `Menaksir` → `Menaksir Luas`, `SSC` → `Smart Scout
+Competition`, dan `SMS` → `Sandi Morse dan Semaphore`.
 
-3. **Tabel Nilai (750 - 1350px)**:
-
-   * Loop data dari tabel `scores` & `competitions` untuk regu terkait.
-
-   * Baris 1..N: Nama Mata Lomba | Nilai Regu.
-
-   * Baris Akhir: Total Skor & Rata-rata.
-
-4. **Area Tanda Tangan Digital Berbasis QR Code (1350 - 1850px)**:
-
-   * **Kolom Kiri (Pembina Pramuka)**:
-
-     * Label: *Pembina Pramuka \[Nama Sekolah\]*
-
-     * Gambar QR Code 1 (Tanda Tangan Digital Elektronik Pembina).
-
-     * Nama Terang Pembina (`schools.pembina_name`).
-
-   * **Kolom Kanan (Kepala Madrasah)**:
-
-     * Label: *Kepala Madrasah / Ka Mabigus \[Nama Sekolah\]*
-
-     * Gambar QR Code 2 (Tanda Tangan Digital Elektronik Kamabigus).
-
-     * Nama Terang Kepala Madrasah (`schools.headmaster_name`).
-
-   * **Catatan Kaki QR Code**: Tautan QR Code mengarah ke URL Publik Verifikasi `/verify/[userId]` untuk memastikan keaslian dokumen secara *real-time*.
+Nilai tiap baris adalah rata-rata nilai juri yang sudah disahkan untuk regu dan
+mata lomba tersebut, dibulatkan ke bilangan terdekat sebelum dikonversi menjadi
+predikat. Template, tanda tangan, stempel, dan tata letak lainnya tidak diubah
+oleh generator.
 
 ## 8. Rencana Eksekusi Langkah Demi Langkah untuk AI Agent
 
@@ -442,13 +424,12 @@ Instruksi untuk AI Coding Agent (Cursor / v0 / Claude Dev / Windsurf):
 5. Buat UI Verifikasi Operator (/operator/scores) dengan tombol Approve dan Request Revision. Nilai `approved` dapat dibaca anggota regu tanpa menunggu publikasi leaderboard.
 6. Tambahkan pengujian RLS positif dan negatif untuk seluruh role, batas penugasan, Pinru, dan perubahan nilai pascapersetujuan.
 
-[Langkah 4: Dynamic Certificate, Digital Signature QR & Verification Route]
-1. Buat Halaman Publik Verifikasi Sertifikat (/verify/[userId]) untuk menampilkan keabsahan sertifikat saat QR Code di-scan.
-2. Buat API Route (/api/certificate) menggunakan @napi-rs/canvas atau Satori untuk me-render gambar sertifikat potret secara dinamis:
-   - Ambil data sekolah peserta (MI/MTs).
-   - Generate QR Code tanda tangan digital yang mengarah ke URL /verify/[userId].
-   - Tempelkan QR Code & Nama Terang Kepala Madrasah & Pembina di bagian bawah sertifikat.
-3. Deploy proyek ke Vercel dan hubungkan domain/environment variables Supabase.
+[Langkah 4: Penerbitan dan Arsip Sertifikat PDF]
+1. Buat arsip sertifikat dengan RLS agar operator melihat semua riwayat, sedangkan peserta dan pendamping hanya melihat sertifikat aktif miliknya.
+2. Terbitkan sertifikat secara massal hanya setelah nama mata lomba cocok persis dan seluruh nilai regu disahkan.
+3. Simpan nomor seri unik, penerima, regu, predikat nilai, waktu terbit, dan versi template; dukung penandaan sertifikat lama sebagai diganti.
+4. Sediakan Ruang Kerja Sertifikat untuk peserta dan pendamping, serta unduhan individual dan ZIP dari Arsip Sertifikat operator.
+5. Deploy proyek ke Vercel dan hubungkan domain/environment variables Supabase.
 
 ```
 
@@ -460,9 +441,7 @@ Instruksi untuk AI Coding Agent (Cursor / v0 / Claude Dev / Windsurf):
 
 * \[x\] Konsep Gamifikasi Lencana & Sertifikat Potret
 
-* \[x\] Tanda Tangan Digital Berbasis QR Code & Penandatangan Dinamis Per Sekolah (MI / MTs)
-
-* \[x\] Halaman Publik Verifikasi Keaslian Dokumen Elektronik (`/verify/[userId]`)
+* \[x\] Template sertifikat bertanda tangan, PDF, nomor seri unik, dan arsip penerbitan
 
 * \[x\] Detail Rancangan Basis Data PostgreSQL (DDL / SQL Script dengan Tabel `schools`)
 

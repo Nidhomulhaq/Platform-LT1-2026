@@ -52,6 +52,10 @@ import {
 import QRCode from "qrcode";
 import { SupportChat } from "@/components/support-chat";
 import {
+  CertificateArchive,
+  CertificateRoom,
+} from "@/components/certificate-workspaces";
+import {
   CURRENT_PARTICIPANT_ID,
   CURRENT_TEAM_ID,
   CURRENT_USER_ID,
@@ -92,6 +96,8 @@ type View =
   | "judgeAssignments"
   | "panitiaAssignments"
   | "publication"
+  | "certificateArchive"
+  | "certificates"
   | "schedule"
   | "operatorSchedule"
   | "panitiaSchedule"
@@ -175,6 +181,8 @@ const viewTitles: Record<View, string> = {
   judgeAssignments: "Penugasan juri",
   panitiaAssignments: "Penugasan panitia",
   publication: "Papan skor & sertifikat",
+  certificateArchive: "Arsip Sertifikat",
+  certificates: "Ruang Kerja Sertifikat",
   schedule: "Jadwal kegiatan",
   operatorSchedule: "Jadwal kegiatan",
   panitiaSchedule: "Jadwal kegiatan",
@@ -248,6 +256,9 @@ function IconForView({ view }: { view: View }) {
       return <CalendarDays {...props} />;
     case "publication":
       return <Flag {...props} />;
+    case "certificateArchive":
+    case "certificates":
+      return <Award {...props} />;
     case "juri":
       return <FileCheck2 {...props} />;
     case "panitia":
@@ -410,6 +421,7 @@ const participantNavigation: {
   { view: "leaderboard", label: "Leaderboard", href: "/leaderboard" },
   { view: "scan", label: "Scan tugas", href: "/scan-task" },
   { view: "teamScores", label: "Rekap nilai", href: "/score-recap" },
+  { view: "certificates", label: "Sertifikat", href: "/certificates" },
   { view: "schedule", label: "Jadwal kegiatan", href: "/schedule" },
   { view: "training", label: "Latihan regu", href: "/training" },
   { view: "profile", label: "Profil", href: "/profile" },
@@ -520,6 +532,11 @@ function workspaceNavigation(
       },
       { view: "publication", label: "Publikasi", href: "/operator/publication" },
       {
+        view: "certificateArchive",
+        label: "Arsip sertifikat",
+        href: "/operator/certificates",
+      },
+      {
         view: "trainingReports",
         label: "Pengawasan latihan",
         href: "/operator/training",
@@ -562,6 +579,11 @@ function workspaceNavigation(
       view: "pendampingPlotting",
       label: "Plotting lomba",
       href: "/pendamping/plotting",
+    },
+    {
+      view: "certificates",
+      label: "Ruang kerja sertifikat",
+      href: "/pendamping/certificates",
     },
     { view: "training", label: "Latihan regu", href: "/pendamping/training" },
   ];
@@ -607,6 +629,7 @@ function WorkspaceFrame({
     view === "judgeAssignments" ||
     view === "panitiaAssignments" ||
     view === "publication" ||
+    view === "certificateArchive" ||
     view === "operatorSchedule" ||
     view === "trainingReports"
       ? "operator"
@@ -620,7 +643,9 @@ function WorkspaceFrame({
               view === "pendampingDashboard" ||
               view === "pendampingPlotting"
             ? "pendamping_regu"
-            : "peserta";
+            : view === "certificates" && pathname.startsWith("/pendamping/")
+              ? "pendamping_regu"
+              : "peserta";
   const role: Role = isConnected ? profile?.role ?? "peserta" : routeRole;
   const isDashboardPage = pathname === dashboardPathForRole(role);
   const isBottomNavigationDestination = bottomNavigation(role).some(
@@ -1336,7 +1361,6 @@ function ParticipantDashboard({ notify }: { notify: Notify }) {
     (competition) =>
       getScore(data.scores, currentTeamId, competition.id)?.status === "approved",
   ).length;
-  const allApproved = approvedCount === data.competitions.length;
   const teamTotal = teamScores.reduce(
     (total, score) => total + (score.score ?? 0),
     0,
@@ -1345,8 +1369,6 @@ function ParticipantDashboard({ notify }: { notify: Notify }) {
     (competition) => getSubmission(data, currentTeamId, competition.id)?.submitted,
   ).length;
   const progress = Math.round((approvedCount / data.competitions.length) * 100);
-  const certificateReady = allApproved && data.certificatesPublished;
-
   return (
     <>
       <DashboardGreeting
@@ -1485,48 +1507,6 @@ function ParticipantDashboard({ notify }: { notify: Notify }) {
             </div>
           </section>
 
-          <section className="certificate-panel">
-            <div className="certificate-copy">
-              <span className="certificate-mark">
-                {certificateReady ? (
-                  <FileCheck2 aria-hidden="true" />
-                ) : (
-                  <LockKeyhole aria-hidden="true" />
-                )}
-              </span>
-              <div>
-                <h2>{certificateReady ? "Sertifikat siap diunduh" : "Sertifikat digital"}</h2>
-                <p>
-                  {certificateReady
-                    ? "Nilai sudah disahkan dan akses sertifikat telah dibuka."
-                    : !allApproved
-                      ? `${data.competitions.length - approvedCount} mata lomba masih menunggu pengesahan.`
-                      : "Menunggu operator membuka akses sertifikat."}
-                </p>
-              </div>
-            </div>
-            <button
-              className="button button-small"
-              disabled={!certificateReady}
-              onClick={() =>
-                void downloadCertificate(
-                  data.participants.find(
-                    (person) => person.id === CURRENT_PARTICIPANT_ID,
-                  ),
-                  team,
-                  school,
-                  data.competitions,
-                  data.scores,
-                  data.certificatesPublishedAt,
-                  currentUserId,
-                  notify,
-                )
-              }
-            >
-              <Download aria-hidden="true" />
-              Unduh sertifikat
-            </button>
-          </section>
           <button
             className="button button-secondary wide-primary"
             onClick={() => notify("Kontak operator kegiatan: operator@lt1-islamiyah.id")}
@@ -3069,129 +3049,6 @@ function ScanTaskPage() {
       </section>
     </>
   );
-}
-
-async function downloadCertificate(
-  participant: Participant | undefined,
-  team: Team | undefined,
-  school: School | undefined,
-  competitions: Competition[],
-  scores: ScoreRecord[],
-  issuedAt: string | null,
-  userId: string,
-  notify: Notify,
-) {
-  if (!participant || !team || !school) {
-    notify("Data peserta, regu, atau pangkalan belum lengkap.", true);
-    return;
-  }
-  const teamScores = competitions.map((competition) =>
-    getScore(scores, team.id, competition.id),
-  );
-  if (teamScores.some((score) => score?.status !== "approved")) {
-    notify("Sertifikat tersedia setelah semua nilai disahkan operator.", true);
-    return;
-  }
-  try {
-    const verifyUrl = `${window.location.origin}/verify/${userId}`;
-    const qrSvg = await QRCode.toString(verifyUrl, {
-      type: "svg",
-      width: 144,
-      margin: 1,
-      color: { dark: "#203c2e", light: "#ffffff" },
-    });
-    const qrViewBox = qrSvg.match(/viewBox="([^"]+)"/)?.[1] ?? "0 0 33 33";
-    const qrContent = qrSvg
-      .replace(/^[\s\S]*?<svg\b[^>]*>/, "")
-      .replace(/<\/svg>\s*$/, "");
-    const total = teamScores.reduce((sum, score) => sum + (score?.score ?? 0), 0);
-    const average = (total / teamScores.length).toFixed(1);
-    const issuedDate = issuedAt
-      ? new Intl.DateTimeFormat("id-ID", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }).format(new Date(issuedAt))
-      : "Belum tercatat";
-    const escapeXml = (value: string) =>
-      value.replace(/[<>&'"]/g, (character) => {
-        const entities: Record<string, string> = {
-          "<": "&lt;",
-          ">": "&gt;",
-          "&": "&amp;",
-          "'": "&apos;",
-          '"': "&quot;",
-        };
-        return entities[character] ?? character;
-      });
-    const scoreRows = competitions
-      .map((competition, index) => {
-        const score = teamScores[index]?.score ?? 0;
-        const scoreLabel = `${score}${
-          competition.taskType === "cbt" ? "%" : ""
-        }`;
-        const y = 835 + index * 75;
-        return `<text x="140" y="${y}" class="row">${escapeXml(competition.title)}</text><text x="940" y="${y}" class="row number">${scoreLabel}</text><line x1="140" y1="${y + 22}" x2="940" y2="${y + 22}" class="rule"/>`;
-      })
-      .join("");
-    const qrMark = (x: number) =>
-      `<svg x="${x}" y="1485" width="130" height="130" viewBox="${qrViewBox}" role="img" aria-label="QR verifikasi">${qrContent}</svg>`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
-<rect width="1080" height="1920" fill="#f7f8f4"/>
-<rect x="34" y="34" width="1012" height="1852" rx="4" fill="none" stroke="#315d43" stroke-width="3"/>
-<rect x="50" y="50" width="980" height="1820" rx="2" fill="none" stroke="#c8d6c6" stroke-width="1"/>
-<path d="M75 310H1005" stroke="#315d43" stroke-width="2"/>
-<text x="540" y="135" text-anchor="middle" class="kicker">GERAKAN PRAMUKA ISLAMIYAH</text>
-<text x="540" y="220" text-anchor="middle" class="title">SERTIFIKAT PENGHARGAAN</text>
-<text x="540" y="275" text-anchor="middle" class="subtitle">LOMBA TINGKAT 1 · 2026</text>
-<text x="540" y="390" text-anchor="middle" class="label">Diberikan kepada</text>
-<text x="540" y="490" text-anchor="middle" class="name">${escapeXml(participant.name)}</text>
-<text x="540" y="555" text-anchor="middle" class="body">${escapeXml(school.name)}</text>
-<text x="540" y="600" text-anchor="middle" class="body">Regu ${escapeXml(team.name)} · ${team.category}</text>
-<text x="140" y="720" class="tablehead">MATA LOMBA</text>
-<text x="940" y="720" text-anchor="end" class="tablehead">NILAI</text>
-${scoreRows}
-<text x="140" y="1310" class="total-label">Total nilai</text>
-<text x="940" y="1310" text-anchor="end" class="total">${total}</text>
-<text x="140" y="1360" class="body">Rata-rata</text>
-<text x="940" y="1360" text-anchor="end" class="body">${average}</text>
-<line x1="140" y1="1400" x2="940" y2="1400" class="rule"/>
-${qrMark(220)}${qrMark(730)}
-<text x="285" y="1650" text-anchor="middle" class="label">Pembina Pramuka</text>
-<text x="285" y="1690" text-anchor="middle" class="signer">${escapeXml(school.pembinaName)}</text>
-<text x="795" y="1650" text-anchor="middle" class="label">Kepala Madrasah / Ka Mabigus</text>
-<text x="795" y="1690" text-anchor="middle" class="signer">${escapeXml(school.headmasterName)}</text>
-<text x="540" y="1780" text-anchor="middle" class="foot">Pindai QR untuk melihat halaman verifikasi sertifikat.</text>
-<text x="540" y="1810" text-anchor="middle" class="foot">Diterbitkan ${escapeXml(issuedDate)}</text>
-<text x="540" y="1845" text-anchor="middle" class="foot">LT1-2026-${escapeXml(participant.id.toUpperCase())}</text>
-<style>
-.kicker{font:600 19px Arial,sans-serif;letter-spacing:3px;fill:#315d43}
-.title{font:700 43px Arial,sans-serif;letter-spacing:1px;fill:#19231d}
-.subtitle{font:500 22px Arial,sans-serif;letter-spacing:2px;fill:#526057}
-.label{font:400 18px Arial,sans-serif;fill:#526057}
-.name{font:700 44px Arial,sans-serif;fill:#19231d}
-.body{font:400 21px Arial,sans-serif;fill:#354139}
-.tablehead{font:600 16px Arial,sans-serif;letter-spacing:1.5px;fill:#526057}
-.row{font:400 21px Arial,sans-serif;fill:#19231d}
-.number{font-weight:600;text-anchor:end}
-.rule{stroke:#dfe5de;stroke-width:1}
-.total-label{font:600 23px Arial,sans-serif;fill:#19231d}
-.total{font:700 28px Arial,sans-serif;text-anchor:end;fill:#315d43}
-.signer{font:600 20px Arial,sans-serif;fill:#19231d}
-.foot{font:400 15px Arial,sans-serif;fill:#526057}
-</style></svg>`;
-    const file = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `sertifikat-lt1-${participant.id}.svg`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("Sertifikat berhasil dibuat. QR mengarah ke halaman verifikasi.");
-  } catch (error) {
-    console.error("Gagal membuat sertifikat LT-1.", error);
-    notify("Sertifikat gagal dibuat. Coba lagi atau hubungi operator.", true);
-  }
 }
 
 type TrainingReportPeriod = "daily" | "weekly" | "monthly";
@@ -8519,20 +8376,7 @@ function PublicationSettings({ notify }: { notify: Notify }) {
     setLeaderboardPublished,
     setCompetitionLeaderboardPublished,
     saveCompetitionScoreTieBreak,
-    setCertificatesPublished,
   } = useWorkspace();
-  const expectedScoreCount = data.teams.length * data.competitions.length;
-  const approvedScoreCount = data.teams.reduce(
-    (total, team) =>
-      total +
-      data.competitions.filter(
-        (competition) =>
-          getScore(data.scores, team.id, competition.id)?.status === "approved",
-      ).length,
-    0,
-  );
-  const allApproved =
-    expectedScoreCount > 0 && approvedScoreCount === expectedScoreCount;
   const [savingPublication, setSavingPublication] = React.useState<string | null>(
     null,
   );
@@ -8630,30 +8474,11 @@ function PublicationSettings({ notify }: { notify: Notify }) {
     }
   };
 
-  const saveCertificates = async () => {
-    setSavingPublication("certificates");
-    try {
-      await setCertificatesPublished(!data.certificatesPublished);
-      notify("Pengaturan sertifikat berhasil disimpan.");
-    } catch (error) {
-      console.error("Gagal mengubah publikasi sertifikat.", error);
-      notify(
-        error instanceof Error &&
-          error.message.includes("All team scores must be approved")
-          ? "Sertifikat belum dapat dibuka. Sahkan nilai seluruh regu dan mata lomba terlebih dahulu."
-          : "Pengaturan sertifikat gagal disimpan. Coba lagi.",
-        true,
-      );
-    } finally {
-      setSavingPublication(null);
-    }
-  };
-
   return (
     <>
       <PageHeading
-        title="Papan skor & sertifikat"
-        description="Atur kapan peringkat dan sertifikat dapat diakses peserta."
+        title="Papan skor & hasil"
+        description="Atur kapan leaderboard dan hasil setiap mata lomba dapat diakses peserta."
       />
       <div className="content-grid">
         <section className="panel panel-pad">
@@ -8677,32 +8502,6 @@ function PublicationSettings({ notify }: { notify: Notify }) {
               onChange={() => void saveLeaderboard()}
             />
           </div>
-          <div className="toggle-row">
-            <span className="toggle-copy">
-              <strong>Akses unduh sertifikat</strong>
-              <span>
-                {allApproved
-                  ? "Semua nilai regu sudah disahkan."
-                  : "Sertifikat peserta terbuka setelah seluruh nilai regu disahkan."}
-              </span>
-            </span>
-            <SwitchControl
-              checked={data.certificatesPublished}
-              label="Buka unduhan sertifikat"
-              disabled={
-                savingPublication !== null ||
-                (!allApproved && !data.certificatesPublished)
-              }
-              onChange={() => void saveCertificates()}
-            />
-          </div>
-          {!data.certificatesPublished ? (
-            <p className="field-hint" role="status">
-              {expectedScoreCount === 0
-                ? "Tambahkan minimal satu regu dan satu mata lomba sebelum menerbitkan sertifikat."
-                : `Nilai disahkan ${approvedScoreCount} dari ${expectedScoreCount}. Sertifikat aktif setelah semua kombinasi regu dan mata lomba disahkan.`}
-            </p>
-          ) : null}
         </section>
         <section
           className="panel panel-pad competition-publication-panel"
@@ -11849,6 +11648,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
         view === "judgeAssignments" ||
         view === "panitiaAssignments" ||
         view === "publication" ||
+        view === "certificateArchive" ||
         view === "operatorSchedule" ||
         view === "trainingReports"
           ? "operator"
@@ -11883,6 +11683,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
             (view === "training" &&
               !["peserta", "pendamping_regu"].includes(profile.role)) ||
             (view === "schedule" &&
+              !["peserta", "pendamping_regu"].includes(profile.role)) ||
+            (view === "certificates" &&
               !["peserta", "pendamping_regu"].includes(profile.role)))
         ) {
           router.replace(roleLanding[profile.role]);
@@ -11956,6 +11758,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
           (view === "training" &&
             !["peserta", "pendamping_regu"].includes(profile.role)) ||
           (view === "schedule" &&
+            !["peserta", "pendamping_regu"].includes(profile.role)) ||
+          (view === "certificates" &&
             !["peserta", "pendamping_regu"].includes(profile.role))
         ) {
           return (
@@ -12022,6 +11826,12 @@ function EventCoordination({ notify }: { notify: Notify }) {
           break;
         case "publication":
           content = <PublicationSettings notify={notify} />;
+          break;
+        case "certificateArchive":
+          content = <CertificateArchive notify={notify} />;
+          break;
+        case "certificates":
+          content = <CertificateRoom notify={notify} />;
           break;
         case "training":
           content = <TrainingWorkspace notify={notify} />;

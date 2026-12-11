@@ -114,7 +114,24 @@ export type Database = {
         leaderboard_published: boolean;
         certificates_published: boolean;
         certificates_published_at: string | null;
+        certificate_next_serial: number | null;
         updated_at: string;
+      }>;
+      certificate_issues: Table<{
+        id: string;
+        serial_number: number;
+        recipient_user_id: string | null;
+        recipient_role: string;
+        recipient_name: string;
+        team_id: string | null;
+        team_name: string;
+        team_category: Database["public"]["Enums"]["team_category"];
+        score_snapshot: Json;
+        template_version: string;
+        status: string;
+        issued_by: string | null;
+        issued_at: string;
+        replaced_by: string | null;
       }>;
       event_schedules: Table<{
         id: string;
@@ -319,6 +336,14 @@ export type Database = {
       get_public_certificate: {
         Args: { target_user_id: string };
         Returns: Json;
+      };
+      issue_certificates: {
+        Args: { starting_serial?: number | null };
+        Returns: number;
+      };
+      reissue_certificate: {
+        Args: { target_user_id: string };
+        Returns: number;
       };
       can_access_companion_team: {
         Args: { target_team_id: string };

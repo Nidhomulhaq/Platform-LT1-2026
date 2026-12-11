@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { WorkspaceProvider } from "@/components/workspace-state";
+import "@fontsource/lato/400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
