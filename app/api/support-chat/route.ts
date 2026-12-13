@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const YETA_CHAT_URL = "https://platform.yeta.ai/v1/chat/completions";
-const MODEL = "deepseek-v4.1-flash";
+const GROQ_RESPONSES_URL = "https://api.groq.com/openai/v1/responses";
+const DEFAULT_MODEL = "openai/gpt-oss-20b";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_MESSAGES = 10;
 const MAX_MESSAGE_LENGTH = 1200;
+const SYSTEM_PROMPT =
+  "Kamu adalah elte.ai, asisten bantuan untuk aplikasi Lomba Tingkat 1 Pramuka Islamiyah 2026. Jika ditanya nama, perkenalkan dirimu sebagai elte.ai. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan jelas. Bantu pengguna memahami cara menggunakan aplikasi, seperti login, profil, jadwal, latihan regu, pengumpulan tugas, dan informasi umum kegiatan. Jangan mengaku dapat melihat atau mengubah akun, nilai, penugasan, atau data pribadi. Jangan mengarang jadwal, aturan, hasil, atau informasi yang tidak tersedia dalam percakapan; jika tidak yakin, arahkan pengguna menghubungi operator kegiatan. Jangan meminta kata sandi, API key, atau data sensitif.";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -20,6 +22,33 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getResponseText(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.output_text === "string" && value.output_text.trim()) {
+    return value.output_text.trim();
+  }
+  if (!Array.isArray(value.output)) return null;
+
+  const textParts: string[] = [];
+  for (const item of value.output) {
+    if (!isRecord(item) || item.type !== "message" || !Array.isArray(item.content)) {
+      continue;
+    }
+    for (const content of item.content) {
+      if (
+        isRecord(content) &&
+        content.type === "output_text" &&
+        typeof content.text === "string" &&
+        content.text.trim()
+      ) {
+        textParts.push(content.text.trim());
+      }
+    }
+  }
+
+  return textParts.length ? textParts.join("\n") : null;
 }
 
 function parseMessages(value: unknown): ChatMessage[] | null {
@@ -50,13 +79,14 @@ export async function POST(request: NextRequest) {
     return jsonResponse({ error: "Permintaan lintas situs ditolak." }, 403);
   }
 
-  const apiKey = process.env.YETA_API_KEY?.trim();
+  const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) {
     return jsonResponse(
       { error: "Asisten belum dikonfigurasi. Hubungi operator kegiatan." },
       503,
     );
   }
+  const model = process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
 
   const contentLength = Number(request.headers.get("content-length"));
   if (contentLength > MAX_BODY_BYTES) {
@@ -83,24 +113,18 @@ export async function POST(request: NextRequest) {
 
   let providerResponse: Response;
   try {
-    providerResponse = await fetch(YETA_CHAT_URL, {
+    providerResponse = await fetch(GROQ_RESPONSES_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          {
-            role: "system",
-            content:
-              "Kamu adalah elte.ai, asisten bantuan untuk aplikasi Lomba Tingkat 1 Pramuka Islamiyah 2026. Jika ditanya nama, perkenalkan dirimu sebagai elte.ai. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan jelas. Bantu pengguna memahami cara menggunakan aplikasi, seperti login, profil, jadwal, latihan regu, pengumpulan tugas, dan informasi umum kegiatan. Jangan mengaku dapat melihat atau mengubah akun, nilai, penugasan, atau data pribadi. Jangan mengarang jadwal, aturan, hasil, atau informasi yang tidak tersedia dalam percakapan; jika tidak yakin, arahkan pengguna menghubungi operator kegiatan. Jangan meminta kata sandi, API key, atau data sensitif.",
-          },
+        model,
+        input: [
+          { role: "system", content: SYSTEM_PROMPT },
           ...messages,
         ],
-        max_tokens: 500,
-        temperature: 0.4,
       }),
       signal: AbortSignal.timeout(30_000),
       cache: "no-store",
@@ -113,7 +137,7 @@ export async function POST(request: NextRequest) {
       );
     }
     console.error(
-      "Tidak dapat menghubungi layanan asisten Yeta.ai.",
+      "Tidak dapat menghubungi layanan asisten Groq.",
       error instanceof Error ? error.message : "Kesalahan tidak diketahui.",
     );
     return jsonResponse(
@@ -140,19 +164,31 @@ export async function POST(request: NextRequest) {
         ? providerBody.error.message
         : "";
     console.error(
-      "Layanan asisten Yeta.ai mengembalikan status gagal.",
+      "Layanan asisten Groq mengembalikan status gagal.",
       providerResponse.status,
     );
 
     if (
-      /insufficient.*quota|quota.*(exhausted|remaining)|remaining quota/i.test(
-        providerError,
-      )
+      providerResponse.status === 401 ||
+      providerResponse.status === 403
     ) {
       return jsonResponse(
         {
           error:
-            "Kuota API Yeta.ai habis. Isi ulang kuota akun Yeta.ai atau gunakan API key dengan kuota aktif.",
+            "Groq menolak permintaan. Periksa API key dan nama model di konfigurasi server.",
+        },
+        502,
+      );
+    }
+
+    if (
+      providerResponse.status === 429 ||
+      /rate.?limit|quota|too many requests/i.test(providerError)
+    ) {
+      return jsonResponse(
+        {
+          error:
+            "Batas penggunaan Groq tercapai. Tunggu sebentar atau periksa kuota akun Groq.",
         },
         503,
       );
@@ -164,14 +200,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (
-    !isRecord(providerBody) ||
-    !Array.isArray(providerBody.choices) ||
-    !isRecord(providerBody.choices[0]) ||
-    !isRecord(providerBody.choices[0].message) ||
-    typeof providerBody.choices[0].message.content !== "string" ||
-    !providerBody.choices[0].message.content.trim()
-  ) {
+  const reply = getResponseText(providerBody);
+  if (!reply) {
     return jsonResponse(
       { error: "Respons asisten tidak valid. Coba lagi nanti." },
       502,
@@ -179,6 +209,6 @@ export async function POST(request: NextRequest) {
   }
 
   return jsonResponse({
-    reply: providerBody.choices[0].message.content.trim(),
+    reply,
   });
 }

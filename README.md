@@ -13,15 +13,17 @@ npm run dev
 Buka `http://localhost:3000`. Periksa aplikasi produksi dengan `npm run build`
 dan jalankan hasilnya memakai `npm run start`.
 
-## Asisten bantuan Yeta.ai
+## Asisten bantuan Groq
 
-Chat bantuan menggunakan endpoint kompatibel OpenAI Yeta.ai dan model
-`deepseek-v4.1-flash`. Tambahkan API key sebagai `YETA_API_KEY` di `.env.local`
-pada direktori utama proyek. Jangan gunakan prefix `NEXT_PUBLIC_` atau commit key
-ke Git. Setelah menyimpan, mulai ulang server pengembangan. Untuk deployment,
-atur `YETA_API_KEY` sebagai environment variable server di penyedia hosting.
-Pesan dikirim ke Yeta.ai untuk menghasilkan jawaban dan tidak dicatat ke database
-aplikasi. Penggunaan pesan tetap tunduk pada kebijakan privasi Yeta.ai.
+Chat bantuan menggunakan Groq Responses API. Atur `GROQ_API_KEY` di
+`.env.local` pada direktori utama proyek. Jangan gunakan prefix `NEXT_PUBLIC_`
+atau commit key ke Git. Model default adalah `openai/gpt-oss-20b`; ganti
+`GROQ_MODEL` bila menggunakan model lain yang tersedia di akun Groq. Setelah
+menyimpan, mulai ulang server pengembangan. Untuk deployment, atur variabel
+tersebut sebagai environment variable server di penyedia hosting.
+
+Pesan dikirim ke Groq untuk menghasilkan jawaban dan tidak dicatat ke database
+aplikasi. Penggunaan pesan tetap tunduk pada kebijakan privasi Groq.
 
 ## Menghubungkan Supabase
 
