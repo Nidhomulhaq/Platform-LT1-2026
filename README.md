@@ -22,8 +22,13 @@ atau commit key ke Git. Model default adalah `openai/gpt-oss-20b`; ganti
 menyimpan, mulai ulang server pengembangan. Untuk deployment, atur variabel
 tersebut sebagai environment variable server di penyedia hosting.
 
-Pesan dikirim ke Groq untuk menghasilkan jawaban dan tidak dicatat ke database
-aplikasi. Penggunaan pesan tetap tunduk pada kebijakan privasi Groq.
+Asisten memuat `Asset/Juknis.md` di server sebagai referensi jawaban aturan,
+jadwal, teknis lomba, penilaian, dan sanksi. Isi Juknis dan riwayat percakapan
+dikirim ke Groq untuk setiap permintaan; jawaban terkait Juknis diminta
+mencantumkan rujukan bab/subbab. Percakapan tidak dicatat ke database aplikasi,
+dan penggunaannya tetap tunduk pada kebijakan privasi Groq. Pastikan berkas
+Juknis disertakan dalam deployment; perubahan dokumen berlaku setelah server
+dimulai ulang atau deployment diperbarui.
 
 ## Menghubungkan Supabase
 
