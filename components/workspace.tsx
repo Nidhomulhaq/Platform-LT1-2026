@@ -6478,7 +6478,10 @@ function JuryScoring({ notify }: { notify: Notify }) {
       );
     } catch (error) {
       console.error("Gagal menyimpan nilai juri.", error);
-      notify("Nilai gagal disimpan. Pastikan Anda ditugaskan pada mata lomba ini.", true);
+      notify(
+        "Nilai gagal disimpan. Periksa koneksi dan coba lagi. Jika tetap gagal, hubungi operator.",
+        true,
+      );
     }
   };
 
@@ -6570,40 +6573,44 @@ function JuryScoring({ notify }: { notify: Notify }) {
         description="Pilih regu yang sudah membuka akses melalui scan QR, lalu isi nilai sesuai bobot kriteria."
       />
       <section className="panel panel-pad">
-        <div className="filter-row">
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            onClick={() => {
-              setCompetitionId("");
-              setSelectedTeamId("");
-              setScoreDrafts({});
-            }}
-          >
-            <ArrowLeft aria-hidden="true" />
-            Daftar mata lomba
-          </button>
-          <span className="role-chip">{competition?.title}</span>
-          <label className="field-label" htmlFor="jury-team">
-            Regu yang sudah scan
-          </label>
-          <select
-            id="jury-team"
-            className="filter-select"
-            value={selectedTeamId}
-            onChange={(event) => setSelectedTeamId(event.target.value)}
-            disabled={!availableTeams.length}
-          >
-            {!availableTeams.length ? (
-              <option value="">Menunggu regu scan QR</option>
-            ) : null}
-            {availableTeams.map((team) => (
-              <option key={team.id} value={team.id}>
-                Regu {team.name} · {team.category}
-              </option>
-            ))}
-          </select>
-          <span className="role-chip">{pendingCount} nilai menunggu</span>
+        <div className="jury-scoring-filters">
+          <div className="filter-row jury-filter-row">
+            <button
+              className="button button-secondary button-small"
+              type="button"
+              onClick={() => {
+                setCompetitionId("");
+                setSelectedTeamId("");
+                setScoreDrafts({});
+              }}
+            >
+              <ArrowLeft aria-hidden="true" />
+              Daftar mata lomba
+            </button>
+            <span className="role-chip">{competition?.title}</span>
+            <span className="role-chip">{pendingCount} nilai menunggu</span>
+          </div>
+          <div className="jury-team-picker">
+            <label className="field-label" htmlFor="jury-team">
+              Regu yang sudah scan
+            </label>
+            <select
+              id="jury-team"
+              className="filter-select jury-team-select"
+              value={selectedTeamId}
+              onChange={(event) => setSelectedTeamId(event.target.value)}
+              disabled={!availableTeams.length}
+            >
+              {!availableTeams.length ? (
+                <option value="">Menunggu regu scan QR</option>
+              ) : null}
+              {availableTeams.map((team) => (
+                <option key={team.id} value={team.id}>
+                  Regu {team.name} · {team.category}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
         <SectionHeading
           title={competition?.title ?? "Pilih mata lomba"}
@@ -6618,179 +6625,147 @@ function JuryScoring({ notify }: { notify: Notify }) {
           </p>
         </div>
         {availableTeams.length ? (
-          <div className="table-scroll" style={{ marginTop: 14 }}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Regu peserta</th>
-                  {competition?.criteria.length ? (
-                    competition.criteria.map((criterion) => (
-                      <th key={criterion.id}>
-                        {criterion.name} (maks. {criterion.weight})
-                      </th>
-                    ))
-                  ) : (
-                    <th>Nilai (0–100)</th>
-                  )}
-                  <th className="numeric">Akumulasi</th>
-                  <th>Catatan evaluasi</th>
-                  <th>Status</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {availableTeams
-                  .filter((team) => team.id === selectedTeamId)
-                  .map((team) => {
-                    const saved = getJudgeScore(
-                      data.scores,
-                      team.id,
-                      competitionId,
-                      currentUserId,
-                      isConnected,
-                    );
-                    const draft = draftFor(team.id);
-                    const disabled = saved?.status === "approved";
-                    const enteredScores = competition?.criteria.map(
-                      (criterion) => draft.criterionScores[criterion.id],
-                    );
-                    const total = enteredScores?.every((score) => score !== "")
-                      ? Math.round(
-                          enteredScores.reduce(
-                            (sum, score) => sum + Number(score),
-                            0,
-                          ) * 100,
-                        ) / 100
-                      : null;
-                    return (
-                      <tr key={team.id}>
-                        <td>
-                          <span className="table-primary">{team.name}</span>
-                          <span className="table-secondary">
-                            {team.category}
-                          </span>
-                        </td>
-                        {competition?.criteria.length ? (
-                          competition.criteria.map((criterion) => (
-                            <td key={criterion.id}>
-                              <label
-                                className="sr-only"
-                                htmlFor={`score-${team.id}-${criterion.id}`}
-                              >
-                                Nilai {criterion.name} untuk regu {team.name}
-                              </label>
-                              <input
-                                id={`score-${team.id}-${criterion.id}`}
-                                className="score-input"
-                                type="number"
-                                min="0"
-                                max={criterion.weight}
-                                step="0.1"
-                                inputMode="decimal"
-                                value={
-                                  draft.criterionScores[criterion.id] ?? ""
-                                }
-                                disabled={disabled}
-                                onChange={(event) =>
-                                  updateDraft(
-                                    team.id,
-                                    "criterionScore",
-                                    event.target.value,
-                                    criterion.id,
-                                  )
-                                }
-                              />
-                            </td>
-                          ))
-                        ) : (
-                          <td>
-                            <label
-                              className="sr-only"
-                              htmlFor={`score-${team.id}`}
-                            >
-                              Nilai regu {team.name}
-                            </label>
+          <div className="score-entry-list">
+            {availableTeams
+              .filter((team) => team.id === selectedTeamId)
+              .map((team) => {
+                const saved = getJudgeScore(
+                  data.scores,
+                  team.id,
+                  competitionId,
+                  currentUserId,
+                  isConnected,
+                );
+                const draft = draftFor(team.id);
+                const disabled = saved?.status === "approved";
+                const enteredScores = competition?.criteria.map(
+                  (criterion) => draft.criterionScores[criterion.id],
+                );
+                const total = enteredScores?.every((score) => score !== "")
+                  ? Math.round(
+                      enteredScores.reduce(
+                        (sum, score) => sum + Number(score),
+                        0,
+                      ) * 100,
+                    ) / 100
+                  : null;
+
+                return (
+                  <section className="score-entry-card" key={team.id}>
+                    <div className="score-entry-head">
+                      <div>
+                        <strong className="score-entry-team">{team.name}</strong>
+                        <span className="score-entry-category">
+                          Regu {team.category}
+                        </span>
+                      </div>
+                      <StatusPill status={saved?.status ?? "not_started"} />
+                    </div>
+                    {competition?.criteria.length ? (
+                      <div className="score-criteria-list">
+                        {competition.criteria.map((criterion) => (
+                          <label
+                            className="score-criterion-row"
+                            htmlFor={`score-${team.id}-${criterion.id}`}
+                            key={criterion.id}
+                          >
+                            <span className="score-criterion-copy">
+                              <strong>{criterion.name}</strong>
+                              <span>Maksimal {criterion.weight} poin</span>
+                            </span>
                             <input
-                              id={`score-${team.id}`}
-                              className="score-input"
+                              id={`score-${team.id}-${criterion.id}`}
+                              className="score-input score-criterion-input"
                               type="number"
                               min="0"
-                              max="100"
-                              step="1"
+                              max={criterion.weight}
+                              step="0.1"
                               inputMode="decimal"
-                              value={draft.score}
+                              value={draft.criterionScores[criterion.id] ?? ""}
                               disabled={disabled}
                               onChange={(event) =>
-                                updateDraft(team.id, "score", event.target.value)
+                                updateDraft(
+                                  team.id,
+                                  "criterionScore",
+                                  event.target.value,
+                                  criterion.id,
+                                )
                               }
                             />
-                          </td>
-                        )}
-                        <td className="numeric">
-                          <strong>
-                            {competition?.criteria.length
-                              ? (total ?? "—")
-                              : draft.score || "—"}
-                          </strong>
-                          {competition?.criteria.length ? (
-                            <span className="table-secondary">poin</span>
-                          ) : null}
-                        </td>
-                        <td>
-                          <label
-                            className="sr-only"
-                            htmlFor={`feedback-${team.id}`}
-                          >
-                            Catatan evaluasi {team.name}
                           </label>
-                          <input
-                            id={`feedback-${team.id}`}
-                            className="field"
-                            value={draft.feedback}
-                            placeholder="Catatan untuk regu"
-                            disabled={disabled}
-                            onChange={(event) =>
-                              updateDraft(
-                                team.id,
-                                "feedback",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </td>
-                        <td>
-                          {saved ? (
-                            <StatusPill status={saved.status} />
-                          ) : (
-                            <StatusPill status="draft" />
-                          )}
-                        </td>
-                        <td>
-                          <div className="table-actions">
-                            <button
-                              className="button button-secondary button-small"
-                              disabled={disabled}
-                              onClick={() => void save(team.id, "draft")}
-                            >
-                              Simpan
-                            </button>
-                            <button
-                              className="button button-small"
-                              disabled={disabled}
-                              onClick={() =>
-                                void save(team.id, "pending_review")
-                              }
-                            >
-                              <Send aria-hidden="true" />
-                              Kirim
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
+                        ))}
+                      </div>
+                    ) : (
+                      <label className="score-single-field">
+                        <span>Nilai (0–100)</span>
+                        <input
+                          className="score-input score-criterion-input"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          inputMode="decimal"
+                          value={draft.score}
+                          disabled={disabled}
+                          onChange={(event) =>
+                            updateDraft(team.id, "score", event.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                    <div className="score-entry-footer">
+                      <div className="score-entry-total">
+                        <span>Akumulasi nilai</span>
+                        <strong>
+                          {competition?.criteria.length
+                            ? (total ?? "—")
+                            : draft.score || "—"}
+                          {competition?.criteria.length ? " poin" : ""}
+                        </strong>
+                      </div>
+                      <label
+                        className="score-feedback-field"
+                        htmlFor={`feedback-${team.id}`}
+                      >
+                        <span>Catatan evaluasi</span>
+                        <input
+                          id={`feedback-${team.id}`}
+                          className="field"
+                          value={draft.feedback}
+                          placeholder="Catatan untuk regu"
+                          disabled={disabled}
+                          onChange={(event) =>
+                            updateDraft(
+                              team.id,
+                              "feedback",
+                              event.target.value,
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                    <div className="score-entry-actions">
+                      <button
+                        className="button button-secondary button-small"
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => void save(team.id, "draft")}
+                      >
+                        Simpan
+                      </button>
+                      <button
+                        className="button button-small"
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => void save(team.id, "pending_review")}
+                      >
+                        <Send aria-hidden="true" />
+                        Kirim
+                      </button>
+                    </div>
+                  </section>
+                );
+              })}
           </div>
         ) : (
           <div className="empty-state" style={{ marginTop: 14 }}>
