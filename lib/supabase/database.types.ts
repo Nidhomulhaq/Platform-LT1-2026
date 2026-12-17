@@ -24,6 +24,13 @@ export type Database = {
         recorded_by: string | null;
         updated_at: string;
       }>;
+      attendance_qr_codes: Table<{
+        id: string;
+        action: string;
+        token: string;
+        created_by: string | null;
+        created_at: string;
+      }>;
       account_device_bindings: Table<{
         user_id: string;
         device_token_hash: string;
@@ -154,6 +161,22 @@ export type Database = {
         panitia_id: string;
         competition_id: string;
         created_at: string;
+      }>;
+      participant_attendance_events: Table<{
+        id: string;
+        participant_id: string;
+        sequence_number: number;
+        action: string;
+        recorded_by: string | null;
+        created_at: string;
+        voided_at: string | null;
+        voided_by: string | null;
+      }>;
+      participant_attendance_state: Table<{
+        participant_id: string;
+        status: string;
+        next_sequence_number: number;
+        updated_at: string;
       }>;
       profiles: Table<{
         id: string;
@@ -423,6 +446,30 @@ export type Database = {
       confirm_training_log: {
         Args: { target_log_id: string };
         Returns: string;
+      };
+      ensure_attendance_qr_codes: {
+        Args: Record<PropertyKey, never>;
+        Returns: Array<{ action: string; token: string }>;
+      };
+      get_attendance_qr_details: {
+        Args: { target_token: string };
+        Returns: Array<{ action: string }>;
+      };
+      record_attendance_scan: {
+        Args: { target_token: string };
+        Returns: Array<{
+          recorded_event_id: string;
+          action: string;
+          status: string;
+          recorded_at: string;
+        }>;
+      };
+      cancel_attendance_event: {
+        Args: { target_event_id: string };
+        Returns: Array<{
+          participant_id: string;
+          status: string;
+        }>;
       };
     };
     Enums: {

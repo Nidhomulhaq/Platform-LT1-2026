@@ -52,6 +52,11 @@ import {
 import QRCode from "qrcode";
 import { SupportChat } from "@/components/support-chat";
 import {
+  CampAttendanceDashboardSummary,
+  PanitiaAttendanceWorkspace,
+  ParticipantAttendanceScanner,
+} from "@/components/attendance-workspaces";
+import {
   CertificateArchive,
   CertificateRoom,
 } from "@/components/certificate-workspaces";
@@ -101,6 +106,8 @@ type View =
   | "schedule"
   | "operatorSchedule"
   | "panitiaSchedule"
+  | "panitiaAttendance"
+  | "attendanceScan"
   | "juriDashboard"
   | "panitiaDashboard"
   | "pendampingDashboard"
@@ -186,6 +193,8 @@ const viewTitles: Record<View, string> = {
   schedule: "Jadwal kegiatan",
   operatorSchedule: "Jadwal kegiatan",
   panitiaSchedule: "Jadwal kegiatan",
+  panitiaAttendance: "Kehadiran",
+  attendanceScan: "Scan kehadiran",
   juriDashboard: "Dasbor juri",
   panitiaDashboard: "Dasbor panitia",
   pendampingDashboard: "Dasbor pendamping",
@@ -225,6 +234,7 @@ function IconForView({ view }: { view: View }) {
     case "leaderboard":
       return <Trophy {...props} />;
     case "scan":
+    case "attendanceScan":
       return <QrCode {...props} />;
     case "teamScores":
       return <ClipboardCheck {...props} />;
@@ -249,6 +259,8 @@ function IconForView({ view }: { view: View }) {
     case "judgeAssignments":
       return <ClipboardCheck {...props} />;
     case "panitiaAssignments":
+      return <CalendarCheck {...props} />;
+    case "panitiaAttendance":
       return <CalendarCheck {...props} />;
     case "schedule":
     case "operatorSchedule":
@@ -420,6 +432,11 @@ const participantNavigation: {
   { view: "participant", label: "Beranda", href: "/dashboard" },
   { view: "leaderboard", label: "Leaderboard", href: "/leaderboard" },
   { view: "scan", label: "Scan tugas", href: "/scan-task" },
+  {
+    view: "attendanceScan",
+    label: "Scan kehadiran",
+    href: "/attendance/scan",
+  },
   { view: "teamScores", label: "Rekap nilai", href: "/score-recap" },
   { view: "certificates", label: "Sertifikat", href: "/certificates" },
   { view: "schedule", label: "Jadwal kegiatan", href: "/schedule" },
@@ -560,6 +577,11 @@ function workspaceNavigation(
     return [
       dashboardItem,
       {
+        view: "panitiaAttendance",
+        label: "Kehadiran",
+        href: "/panitia/attendance",
+      },
+      {
         view: "panitiaSchedule",
         label: "Jadwal kegiatan",
         href: "/panitia/schedule",
@@ -637,7 +659,8 @@ function WorkspaceFrame({
         ? "juri"
         : view === "panitia" ||
             view === "panitiaDashboard" ||
-            view === "panitiaSchedule"
+            view === "panitiaSchedule" ||
+            view === "panitiaAttendance"
           ? "panitia"
           : view === "pendamping" ||
               view === "pendampingDashboard" ||
@@ -4258,7 +4281,7 @@ function OperatorDashboard() {
     <>
       <DashboardGreeting
         fallbackName="Operator"
-        description="Pantau kesiapan lomba dan tindak lanjuti nilai yang masuk."
+        description="Pantau kehadiran peserta, kesiapan lomba, dan nilai yang masuk."
         actions={
           <Link className="button" href="/operator/scores">
             <ClipboardCheck aria-hidden="true" />
@@ -4275,6 +4298,7 @@ function OperatorDashboard() {
           </div>
         ))}
       </div>
+      <CampAttendanceDashboardSummary />
       <div className="content-grid">
         <section className="panel panel-pad">
           <SectionHeading
@@ -4344,7 +4368,7 @@ function RoleWorkspaceDashboard({
       fallbackName: "Juri",
     },
     panitia: {
-      description: "Akses pos kegiatan dan pencatatan kehadiran regu.",
+      description: "Pantau kehadiran peserta dan akses pos kegiatan.",
       fallbackName: "Panitia",
     },
     pendamping_regu: {
@@ -4360,6 +4384,7 @@ function RoleWorkspaceDashboard({
         fallbackName={dashboardCopy.fallbackName}
         description={dashboardCopy.description}
       />
+      {role === "panitia" ? <CampAttendanceDashboardSummary /> : null}
     </>
   );
 }
@@ -11631,13 +11656,14 @@ function EventCoordination({ notify }: { notify: Notify }) {
             ? "juri"
             : view === "panitia" ||
                 view === "panitiaDashboard" ||
-                view === "panitiaSchedule"
+                view === "panitiaSchedule" ||
+                view === "panitiaAttendance"
               ? "panitia"
               : view === "pendamping" ||
                   view === "pendampingDashboard" ||
                   view === "pendampingPlotting"
                 ? "pendamping_regu"
-                : ["participant", "scan", "submit"].includes(view)
+                : ["participant", "scan", "submit", "attendanceScan"].includes(view)
                 ? "peserta"
                 : null;
       const roleLanding: Record<Role, string> = {
@@ -11763,6 +11789,17 @@ function EventCoordination({ notify }: { notify: Notify }) {
         case "scan":
           content = <ScanTaskPage />;
           break;
+        case "attendanceScan":
+          content = (
+            <>
+              <PageHeading
+                title="Scan kehadiran"
+                description="Pindai QR panitia untuk mencatat kedatangan, izin keluar, kembali, atau kepulangan."
+              />
+              <ParticipantAttendanceScanner notify={notify} />
+            </>
+          );
+          break;
         case "teamScores":
           content = <ParticipantScoreRecap />;
           break;
@@ -11822,6 +11859,17 @@ function EventCoordination({ notify }: { notify: Notify }) {
           break;
         case "panitiaSchedule":
           content = <EventScheduleWorkspace canEdit notify={notify} />;
+          break;
+        case "panitiaAttendance":
+          content = (
+            <>
+              <PageHeading
+                title="Kehadiran peserta"
+                description="Pantau status peserta di bumi perkemahan dan tampilkan QR sesuai aksi."
+              />
+              <PanitiaAttendanceWorkspace notify={notify} />
+            </>
+          );
           break;
         case "juriDashboard":
           content = <RoleWorkspaceDashboard role="juri" />;
