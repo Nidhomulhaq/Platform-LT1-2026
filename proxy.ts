@@ -8,14 +8,16 @@ import {
 import type { Database } from "@/lib/supabase/database.types";
 
 const publicPaths = ["/login"];
-const roleRoutes: { prefix: string; role: Database["public"]["Enums"]["user_role"] }[] = [
-  { prefix: "/operator", role: "operator" },
-  { prefix: "/juri", role: "juri" },
-  { prefix: "/panitia", role: "panitia" },
-  { prefix: "/pendamping", role: "pendamping_regu" },
-  { prefix: "/api/pendamping", role: "pendamping_regu" },
-  { prefix: "/dashboard", role: "peserta" },
-  { prefix: "/scan-task", role: "peserta" },
+type UserRole = Database["public"]["Enums"]["user_role"];
+const roleRoutes: { prefix: string; roles: UserRole[] }[] = [
+  { prefix: "/operator", roles: ["operator"] },
+  { prefix: "/juri", roles: ["juri"] },
+  { prefix: "/panitia", roles: ["panitia"] },
+  { prefix: "/pendamping", roles: ["pendamping_regu"] },
+  { prefix: "/api/pendamping", roles: ["pendamping_regu"] },
+  { prefix: "/dashboard/submit", roles: ["peserta", "pendamping_regu"] },
+  { prefix: "/scan-task", roles: ["peserta", "pendamping_regu"] },
+  { prefix: "/dashboard", roles: ["peserta"] },
 ];
 
 function isPublicPath(pathname: string) {
@@ -29,10 +31,10 @@ function isPublicPath(pathname: string) {
   );
 }
 
-function requiredRoleForPath(pathname: string) {
+function allowedRolesForPath(pathname: string) {
   return roleRoutes.find(
     ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  )?.role;
+  )?.roles;
 }
 
 function withRefreshedAuthCookies(
@@ -157,8 +159,8 @@ export async function proxy(request: NextRequest) {
       loginUrl.searchParams.set("access", "disabled");
       return NextResponse.redirect(loginUrl);
     }
-    const requiredRole = requiredRoleForPath(request.nextUrl.pathname);
-    if (requiredRole && profile.role !== requiredRole) {
+    const allowedRoles = allowedRolesForPath(request.nextUrl.pathname);
+    if (allowedRoles && !allowedRoles.includes(profile.role)) {
       if (request.nextUrl.pathname.startsWith("/api/")) {
         return NextResponse.json(
           { error: "Role akun tidak diizinkan mengakses endpoint ini." },
