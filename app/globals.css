@@ -1932,8 +1932,161 @@ textarea:focus-visible {
   gap: 5px;
 }
 
+.participant-score-filter-group {
+  display: grid;
+  width: min(100%, 460px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+.participant-score-filter-group label,
+.participant-score-filter-group .filter-select {
+  width: 100%;
+  min-width: 0;
+}
+
 .participant-team-picker .field-label {
   margin: 0;
+}
+
+.participant-competition-team-list {
+  display: grid;
+  gap: 12px;
+}
+
+.participant-competition-team-card {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.participant-competition-team-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.participant-competition-team-heading h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.participant-competition-team-heading > div > span,
+.participant-competition-criterion-heading > span,
+.participant-competition-criterion-values > div > span,
+.participant-competition-total-values > div > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.participant-competition-team-heading > div > span {
+  display: block;
+  margin-top: 3px;
+}
+
+.participant-competition-criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 9px;
+}
+
+.participant-competition-criterion {
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--surface-raised);
+}
+
+.participant-competition-criterion-heading {
+  display: flex;
+  min-width: 0;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.participant-competition-criterion-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.participant-competition-criterion-values,
+.participant-competition-total-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+.participant-competition-criterion-values > div,
+.participant-competition-total-values > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.participant-competition-criterion-values > div {
+  padding-top: 7px;
+  border-top: 1px solid var(--rule);
+}
+
+.participant-competition-criterion-values > div > strong,
+.participant-competition-total-values > div > strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.participant-competition-empty-score {
+  grid-column: 1 / -1;
+  padding-top: 7px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.participant-competition-total {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.participant-competition-total > strong,
+.participant-competition-notes > strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.participant-competition-grand-total {
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+}
+
+.participant-competition-notes {
+  min-width: 0;
+  padding-top: 11px;
+  border-top: 1px solid var(--rule);
+}
+
+.participant-competition-notes p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .participant-score-list {
@@ -5937,6 +6090,11 @@ textarea:focus-visible {
 
   .participant-team-picker label {
     width: 100%;
+  }
+
+  .participant-score-filter-group {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .participant-score-row {

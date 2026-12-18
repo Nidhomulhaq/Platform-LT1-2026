@@ -1989,7 +1989,13 @@ function ParticipantScoreRecap() {
     (person) => person.id === currentUserId,
   );
   const ownTeamId = participant?.teamId ?? (isConnected ? "" : CURRENT_TEAM_ID);
+  const [recapMode, setRecapMode] = React.useState<"team" | "competition">(
+    "team",
+  );
   const [selectedTeamId, setSelectedTeamId] = React.useState(ownTeamId);
+  const [selectedCompetitionId, setSelectedCompetitionId] = React.useState(
+    data.competitions[0]?.id ?? "",
+  );
   const canViewAllTeams = data.leaderboardPublished;
   const visibleScores = isPublicViewer
     ? data.scores.filter((score) => score.status === "approved")
@@ -1998,6 +2004,9 @@ function ParticipantScoreRecap() {
     ? selectedTeamId || ownTeamId || data.teams[0]?.id || ""
     : ownTeamId;
   const team = data.teams.find((item) => item.id === effectiveTeamId);
+  const selectedCompetition =
+    data.competitions.find((item) => item.id === selectedCompetitionId) ??
+    data.competitions[0];
   const scores = data.competitions.map((competition) => ({
     competition,
     score: team ? getScore(visibleScores, team.id, competition.id) : undefined,
@@ -2017,6 +2026,32 @@ function ParticipantScoreRecap() {
   const revisionCount = scores.filter(
     (item) => item.score?.status === "revision_needed",
   ).length;
+  const competitionRosterTeamIds = new Set(
+    data.competitionParticipants
+      .filter(
+        (participant) =>
+          participant.competitionId === selectedCompetition?.id,
+      )
+      .map((participant) => participant.teamId),
+  );
+  const competitionTeams = data.teams
+    .filter((item) => {
+      if (!canViewAllTeams) return item.id === ownTeamId;
+      if (!isConnected) return true;
+      return (
+        competitionRosterTeamIds.has(item.id) ||
+        visibleScores.some(
+          (score) =>
+            score.teamId === item.id &&
+            score.competitionId === selectedCompetition?.id,
+        )
+      );
+    })
+    .sort(
+      (left, right) =>
+        left.category.localeCompare(right.category) ||
+        left.name.localeCompare(right.name),
+    );
 
   if (isPublicViewer && !canViewAllTeams) {
     return (
@@ -2039,107 +2074,327 @@ function ParticipantScoreRecap() {
   return (
     <>
       <PageHeading
-        title="Rekap nilai regu"
-        description="Periksa nilai yang disahkan, menunggu tinjauan, atau perlu revisi."
+        title={
+          recapMode === "team"
+            ? "Rekap nilai regu"
+            : "Rekap nilai mata lomba"
+        }
+        description={
+          recapMode === "team"
+            ? "Periksa nilai yang disahkan, menunggu tinjauan, atau perlu revisi."
+            : "Bandingkan nilai setiap regu berdasarkan kriteria dan catatan juri."
+        }
       />
-      <section className="participant-score-summary">
-        <div>
-          <span>Total disahkan</span>
-          <strong>{total.toLocaleString("id-ID")}</strong>
-          <small>poin</small>
-        </div>
-        <div>
-          <span>Nilai disahkan</span>
-          <strong>
-            {approvedScores.length}/{data.competitions.length}
-          </strong>
-        </div>
-        {!isPublicViewer ? (
-          <>
-            <div>
-              <span>Menunggu</span>
-              <strong>{pendingCount}</strong>
-            </div>
-            <div>
-              <span>Perlu revisi</span>
-              <strong>{revisionCount}</strong>
-            </div>
-          </>
-        ) : null}
-      </section>
+      {recapMode === "team" ? (
+        <section className="participant-score-summary">
+          <div>
+            <span>Total disahkan</span>
+            <strong>{total.toLocaleString("id-ID")}</strong>
+            <small>poin</small>
+          </div>
+          <div>
+            <span>Nilai disahkan</span>
+            <strong>
+              {approvedScores.length}/{data.competitions.length}
+            </strong>
+          </div>
+          {!isPublicViewer ? (
+            <>
+              <div>
+                <span>Menunggu</span>
+                <strong>{pendingCount}</strong>
+              </div>
+              <div>
+                <span>Perlu revisi</span>
+                <strong>{revisionCount}</strong>
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : null}
       <section className="panel panel-pad participant-score-panel">
         <div className="participant-team-picker">
           <div>
-            <h2>{team?.name ?? "Regu belum dipetakan"}</h2>
+            <h2>
+              {recapMode === "team"
+                ? team?.name ?? "Regu belum dipetakan"
+                : selectedCompetition?.title ?? "Mata lomba belum tersedia"}
+            </h2>
             <p>
-              {team ? team.category : "Belum dipetakan"}
+              {recapMode === "team"
+                ? team?.category ?? "Belum dipetakan"
+                : selectedCompetition?.description ?? "Belum ada mata lomba."}
             </p>
           </div>
-          <label>
-            <span className="field-label">Pilih regu</span>
-            <select
-              className="filter-select"
-              value={effectiveTeamId}
-              onChange={(event) => setSelectedTeamId(event.target.value)}
-              disabled={!canViewAllTeams}
-              aria-label="Pilih regu untuk melihat rekap nilai"
-            >
-              {(canViewAllTeams
-                ? data.teams
-                : data.teams.filter((item) => item.id === ownTeamId)
-              ).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.category}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="participant-score-filter-group">
+            <label>
+              <span className="field-label">Rekap berdasarkan</span>
+              <select
+                className="filter-select"
+                value={recapMode}
+                onChange={(event) =>
+                  setRecapMode(
+                    event.target.value === "competition"
+                      ? "competition"
+                      : "team",
+                  )
+                }
+                aria-label="Pilih jenis rekap nilai"
+              >
+                <option value="team">Regu</option>
+                <option value="competition">Mata lomba</option>
+              </select>
+            </label>
+            {recapMode === "team" ? (
+              <label>
+                <span className="field-label">Pilih regu</span>
+                <select
+                  className="filter-select"
+                  value={effectiveTeamId}
+                  onChange={(event) => setSelectedTeamId(event.target.value)}
+                  disabled={!canViewAllTeams}
+                  aria-label="Pilih regu untuk melihat rekap nilai"
+                >
+                  {(canViewAllTeams
+                    ? data.teams
+                    : data.teams.filter((item) => item.id === ownTeamId)
+                  ).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · {item.category}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                <span className="field-label">Pilih mata lomba</span>
+                <select
+                  className="filter-select"
+                  value={selectedCompetition?.id ?? ""}
+                  onChange={(event) =>
+                    setSelectedCompetitionId(event.target.value)
+                  }
+                  aria-label="Pilih mata lomba untuk melihat rekap nilai"
+                >
+                  {data.competitions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         </div>
-        {!canViewAllTeams ? (
+        {recapMode === "team" && !canViewAllTeams ? (
           <p className="inline-note">
             Rekap regu lain akan tersedia setelah operator merilis leaderboard.
           </p>
         ) : null}
-        <div className="participant-score-list">
-          {scores.map(({ competition, score }) => (
-            <div className="participant-score-row" key={competition.id}>
-              <div>
-                <strong>{competition.title}</strong>
-                <span>
-                  {isPublicViewer
-                    ? score
-                      ? "Nilai disahkan."
-                      : "Nilai belum disahkan."
-                    : score?.feedback || "Belum ada catatan penilaian."}
-                </span>
+        {recapMode === "team" ? (
+          <div className="participant-score-list">
+            {scores.map(({ competition, score }) => (
+              <div className="participant-score-row" key={competition.id}>
+                <div>
+                  <strong>{competition.title}</strong>
+                  <span>
+                    {isPublicViewer
+                      ? score
+                        ? "Nilai disahkan."
+                        : "Nilai belum disahkan."
+                      : score?.feedback || "Belum ada catatan penilaian."}
+                  </span>
+                </div>
+                {isPublicViewer ? (
+                  <span className="status-pill">
+                    {score ? "Disahkan" : "Belum disahkan"}
+                  </span>
+                ) : (
+                  <StatusPill
+                    status={
+                      score?.status ??
+                      (getSubmission(data, ownTeamId, competition.id)?.submitted
+                        ? "pending_review"
+                        : "not_started")
+                    }
+                  />
+                )}
+                <strong className="participant-score-value">
+                  {score?.status === "approved" ? score.score ?? "—" : "—"}
+                  <span>
+                    {score?.status === "approved"
+                      ? competition.taskType === "cbt"
+                        ? "%"
+                        : " poin"
+                      : ""}
+                  </span>
+                </strong>
               </div>
-              {isPublicViewer ? (
-                <span className="status-pill">
-                  {score ? "Disahkan" : "Belum disahkan"}
-                </span>
-              ) : (
-                <StatusPill
-                  status={
-                    score?.status ??
-                    (getSubmission(data, ownTeamId, competition.id)?.submitted
-                      ? "pending_review"
-                      : "not_started")
-                  }
-                />
-              )}
-              <strong className="participant-score-value">
-                {score?.status === "approved" ? score.score ?? "—" : "—"}
-                <span>
-                  {score?.status === "approved"
-                    ? competition.taskType === "cbt"
-                      ? "%"
-                      : " poin"
-                    : ""}
-                </span>
-              </strong>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : selectedCompetition ? (
+          <>
+            {!canViewAllTeams ? (
+              <p className="inline-note">
+                Rekap mata lomba untuk seluruh regu akan tersedia setelah
+                operator merilis leaderboard. Saat ini hanya nilai regu Anda
+                yang ditampilkan.
+              </p>
+            ) : null}
+            {competitionTeams.length ? (
+              <div className="participant-competition-team-list">
+                {competitionTeams.map((item) => {
+                  const scoreRecords = visibleScores
+                    .filter(
+                      (record) =>
+                        record.teamId === item.id &&
+                        record.competitionId === selectedCompetition.id,
+                    )
+                    .sort(
+                      (left, right) =>
+                        (left.judgeName ?? "").localeCompare(
+                          right.judgeName ?? "",
+                        ) ||
+                        (left.judgeId ?? left.id).localeCompare(
+                          right.judgeId ?? right.id,
+                        ),
+                    );
+                  const judgeRows = scoreRecords.map((record, index) => ({
+                    record,
+                    label: record.judgeName?.trim() || `Juri ${index + 1}`,
+                  }));
+                  const score = getScore(
+                    visibleScores,
+                    item.id,
+                    selectedCompetition.id,
+                  );
+                  const isApproved =
+                    score?.status === "approved" && score.score !== null;
+
+                  return (
+                    <article
+                      className="participant-competition-team-card"
+                      key={item.id}
+                    >
+                      <div className="participant-competition-team-heading">
+                        <div>
+                          <h3>{item.name}</h3>
+                          <span>{item.category}</span>
+                        </div>
+                        {isPublicViewer ? (
+                          <span className="status-pill">
+                            {isApproved ? "Disahkan" : "Belum disahkan"}
+                          </span>
+                        ) : (
+                          <StatusPill
+                            status={
+                              score?.status ??
+                              (getSubmission(
+                                data,
+                                item.id,
+                                selectedCompetition.id,
+                              )?.submitted
+                                ? "pending_review"
+                                : "not_started")
+                            }
+                          />
+                        )}
+                      </div>
+                      {selectedCompetition.criteria.length ? (
+                        <div className="participant-competition-criteria">
+                          {selectedCompetition.criteria.map((criterion) => (
+                            <section
+                              className="participant-competition-criterion"
+                              key={criterion.id}
+                            >
+                              <div className="participant-competition-criterion-heading">
+                                <strong>{criterion.name}</strong>
+                                <span>Maks. {criterion.weight}</span>
+                              </div>
+                              <div className="participant-competition-criterion-values">
+                                {judgeRows.length ? (
+                                  judgeRows.map(({ record, label }) => {
+                                    const value =
+                                      record.criterionScores?.[criterion.id];
+                                    return (
+                                      <div key={record.id}>
+                                        <span>{label}</span>
+                                        <strong>
+                                          {record.status === "approved" &&
+                                          typeof value === "number"
+                                            ? `${value.toLocaleString("id-ID")} / ${criterion.weight}`
+                                            : "—"}
+                                        </strong>
+                                      </div>
+                                    );
+                                  })
+                                ) : (
+                                  <span className="participant-competition-empty-score">
+                                    Belum ada nilai juri.
+                                  </span>
+                                )}
+                              </div>
+                            </section>
+                          ))}
+                        </div>
+                      ) : null}
+                      <div className="participant-competition-total">
+                        <strong>Jumlah nilai keseluruhan</strong>
+                        <div className="participant-competition-total-values">
+                          {judgeRows.map(({ record, label }) => (
+                            <div key={record.id}>
+                              <span>{label}</span>
+                              <strong>
+                                {record.status === "approved" &&
+                                record.score !== null
+                                  ? record.score.toLocaleString("id-ID")
+                                  : "—"}
+                              </strong>
+                            </div>
+                          ))}
+                          <div className="participant-competition-grand-total">
+                            <span>Total mata lomba</span>
+                            <strong>
+                              {isApproved
+                                ? score.score?.toLocaleString("id-ID")
+                                : "—"}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="participant-competition-notes">
+                        <strong>Catatan juri</strong>
+                        {judgeRows.some(({ record }) => record.feedback) ? (
+                          judgeRows.map(({ record, label }) =>
+                            record.feedback ? (
+                              <p key={record.id}>
+                                <span>{label}:</span> {record.feedback}
+                              </p>
+                            ) : null,
+                          )
+                        ) : (
+                          <p>Belum ada catatan penilaian.</p>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <ClipboardCheck aria-hidden="true" />
+                <strong>Belum ada regu untuk mata lomba ini</strong>
+                <p>Daftar regu dan nilai akan muncul setelah tersedia.</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="empty-state">
+            <ClipboardCheck aria-hidden="true" />
+            <strong>Mata lomba belum tersedia</strong>
+            <p>Belum ada mata lomba yang dapat ditampilkan.</p>
+          </div>
+        )}
       </section>
     </>
   );
