@@ -5780,7 +5780,7 @@ function OperatorScores({ notify }: { notify: Notify }) {
     setScoreStatus,
   } = useWorkspace();
   const [filter, setFilter] = React.useState<ScoreStatus | "all">(
-    "pending_review",
+    "all",
   );
   const [resetCompetitionId, setResetCompetitionId] = React.useState("");
   const [resetBusy, setResetBusy] = React.useState(false);
@@ -10495,12 +10495,24 @@ function EventCoordination({ notify }: { notify: Notify }) {
             }
             if (
               !attemptId ||
-              quizQuestions.length === 0 ||
-              quizQuestions.some(
-                (question) => answers[question.questionId] === undefined,
+              quizQuestions.length === 0
+            ) {
+              notify(
+                "Soal CBT belum berhasil dimuat. Muat ulang halaman lalu coba kembali.",
+                true,
+              );
+              return;
+            }
+            const unansweredCount = quizQuestions.filter(
+              (question) =>
+                answersRef.current[question.questionId] === undefined,
+            ).length;
+            if (
+              unansweredCount > 0 &&
+              !window.confirm(
+                `${unansweredCount} soal belum dijawab. Kirim jawaban sekarang? Soal kosong akan dihitung salah.`,
               )
             ) {
-              notify("Jawab semua soal sebelum mengirim tugas.", true);
               return;
             }
             if (answersDirtyRef.current) {
@@ -10827,7 +10839,11 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       }
                     >
                       <Send aria-hidden="true" />
-                      {submitting ? "Mengirim…" : "Kirim tugas"}
+                      {submitting
+                        ? "Mengirim…"
+                        : competition.taskType === "cbt"
+                          ? "Kirim jawaban"
+                          : "Kirim tugas"}
                     </button>
                   )}
                 </form>
