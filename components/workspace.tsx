@@ -777,6 +777,27 @@ function WorkspaceFrame({
                 item.view === "verify"
                   ? pathname.startsWith("/verify/")
                   : pathname === item.href;
+              const linkContent = (
+                <>
+                  <IconForView view={item.view} />
+                  <span>{item.label}</span>
+                  {item.count ? (
+                    <span className="nav-count">{item.count}</span>
+                  ) : null}
+                </>
+              );
+              if (item.view === "scan") {
+                return (
+                  <a
+                    key={item.href}
+                    className="nav-link"
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {linkContent}
+                  </a>
+                );
+              }
               return (
                 <Link
                   key={item.href}
@@ -785,11 +806,7 @@ function WorkspaceFrame({
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                 >
-                  <IconForView view={item.view} />
-                  <span>{item.label}</span>
-                  {item.count ? (
-                    <span className="nav-count">{item.count}</span>
-                  ) : null}
+                  {linkContent}
                 </Link>
               );
             })}
@@ -924,6 +941,31 @@ function WorkspaceFrame({
                     pathname.startsWith("/dashboard/submit/")
                   : pathname === item.href ||
                     pathname.startsWith(`${item.href}/`);
+            const tabContent = (
+              <>
+                <IconForView view={item.view} />
+                <span>{item.label}</span>
+              </>
+            );
+            if (item.view === "scan") {
+              return (
+                <a
+                  key={item.href}
+                  className="workspace-tab"
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={item.label}
+                  onClick={() =>
+                    window.sessionStorage.setItem(
+                      "workspace-bottom-navigation",
+                      "visible",
+                    )
+                  }
+                >
+                  {tabContent}
+                </a>
+              );
+            }
             return (
               <Link
                 key={item.href}
@@ -938,8 +980,7 @@ function WorkspaceFrame({
                   )
                 }
               >
-                <IconForView view={item.view} />
-                <span>{item.label}</span>
+                {tabContent}
               </Link>
             );
           })}
