@@ -1343,39 +1343,37 @@ function getMedalStandings(
     }
   }
 
-  const rankedTeams = [...standingsByTeam.values()]
-    .map((team) => ({
-      ...team,
-      points: team.gold * 5 + team.silver * 2 + team.bronze,
-    }))
-    .sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.gold - a.gold ||
-        b.silver - a.silver ||
-        b.bronze - a.bronze ||
-        b.totalScore - a.totalScore ||
-        a.name.localeCompare(b.name),
-    );
+  const rankedTeams = [...standingsByTeam.values()].map((team) => ({
+    ...team,
+    points: team.gold * 5 + team.silver * 2 + team.bronze,
+  }));
 
-  let rank = 0;
-  for (let index = 0; index < rankedTeams.length; index += 1) {
-    const current = rankedTeams[index];
-    const previous = rankedTeams[index - 1];
-    if (
-      !previous ||
-      current.points !== previous.points ||
-      current.gold !== previous.gold ||
-      current.silver !== previous.silver ||
-      current.bronze !== previous.bronze ||
-      current.totalScore !== previous.totalScore
-    ) {
-      rank = index + 1;
-    }
-    current.rank = rank;
-  }
+  return (["Putra", "Putri"] as const).flatMap((category) =>
+    rankedTeams
+      .filter((team) => team.category === category)
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          b.gold - a.gold ||
+          b.silver - a.silver ||
+          b.bronze - a.bronze ||
+          b.totalScore - a.totalScore ||
+          a.name.localeCompare(b.name),
+      )
+      .map((team, index, categoryTeams) => {
+        const previous = categoryTeams[index - 1];
+        const isTied =
+          Boolean(previous) &&
+          team.points === previous.points &&
+          team.gold === previous.gold &&
+          team.silver === previous.silver &&
+          team.bronze === previous.bronze &&
+          team.totalScore === previous.totalScore;
 
-  return rankedTeams;
+        team.rank = isTied ? categoryTeams[index - 1].rank : index + 1;
+        return team;
+      }),
+  );
 }
 
 function taskStatus(
