@@ -4642,6 +4642,37 @@ textarea:focus-visible {
   text-align: right;
 }
 
+.competition-attendance-toggle {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.competition-attendance-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--positive);
+}
+
+.competition-attendance-toggle.is-checked {
+  border-color: var(--positive);
+  background: var(--positive-bg);
+  color: var(--positive-ink);
+}
+
+.competition-attendance-toggle.is-locked {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .mobile-overlay {
   display: none;
 }

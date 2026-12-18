@@ -19,10 +19,10 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 | Peran | ENUM Role | Deskripsi Hak Akses & Tanggung Jawab | 
 | ----- | ----- | ----- | 
 | **Operator Pusat** | `operator` | Mengelola akun (membuat, menghapus, menonaktifkan, menetapkan role, memetakan anggota ke regu, memfilter daftar menurut role, mengunduh daftar XLS per role, dan memulai reset kata sandi melalui alur aman), data pangkalan dan regu, mata lomba, kuota peserta per regu, kriteria beserta bobot (total bobot harus 100), serta penugasan Panitia dan Juri. Meninjau nilai dengan menyetujui atau meminta revisi, menetapkan urutan regu bila nilai seri, menerbitkan hasil tiap mata lomba dan leaderboard juara umum, serta mengelola penerbitan dan arsip sertifikat. Pengelolaan akun harus menggunakan backend tepercaya; secret key Supabase tidak boleh dikirim ke peramban. |
-| **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi QR, melihat kembali QR sesi yang aktif, dan memantau kehadiran otomatis dari scan serta status pengumpulan tugas. |
-| **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah check-in, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
-| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengunduh sertifikat pribadi setelah operator menerbitkannya melalui Ruang Kerja Sertifikat. Hasil tiap mata lomba dan leaderboard juara umum hanya terlihat setelah diterbitkan Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
-| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Pendamping membagikan kredensial secara privat, dapat mengunduh sertifikat pribadinya melalui Ruang Kerja Sertifikat setelah diterbitkan, dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
+| **Panitia** | `panitia` | Pada pos/mata lomba yang ditugaskan Operator, memulai dan menutup sesi. Untuk lomba selain CBT, mencatat kehadiran dengan memilih regu dari seluruh daftar regu; plotting peserta tidak menjadi syarat untuk memulai sesi. Untuk CBT, menampilkan QR sesi yang dipindai akun Pendamping Regu; scan otomatis mencatat hadir dan memulai timer. Panitia juga memantau status pengumpulan tugas. |
+| **Juri** | `juri` | Pada mata lomba yang ditugaskan, memilih regu yang sudah ditandai hadir, memberi nilai per kriteria sesuai bobot (total maksimal 100), menyimpan draf, memberi catatan, dan mengirim nilai kepada Operator untuk ditinjau. Setiap Juri menyimpan penilaiannya sendiri; nilai yang disetujui dari beberapa Juri dijumlahkan untuk hasil akhir dan rincian tiap Juri tetap tersedia bagi Operator. Juri dapat memperbarui nilai sampai disetujui. |
+| **Peserta** | `peserta` | Melihat tugas dan progres regu, mengoleksi lencana, melihat nilai regu setelah disetujui, serta mengunduh sertifikat pribadi setelah operator menerbitkannya melalui Ruang Kerja Sertifikat. Hasil tiap mata lomba dan leaderboard juara umum hanya terlihat setelah diterbitkan Operator. Dapat memperbarui profil sendiri dan memilih pangkalan dari daftar yang tersedia, tetapi tidak dapat mengubah role atau keanggotaan regu. Untuk tugas non-CBT, hanya Pinru yang dapat mengirim atau memperbarui tugas atas nama regu; anggota lain hanya melihat status. |
+| **Pendamping Regu** | `pendamping_regu` | Dibuat dan ditugaskan Operator ke satu regu serta pangkalan. Hanya pada regu tersebut, mendaftarkan peserta dengan nama lengkap melalui ruang kerja Pendaftaran Peserta dan mengatur roster per mata lomba secara terpisah melalui ruang kerja Plotting Lomba; sistem membuat ID login dan kata sandi sementara untuk tiap peserta. Untuk CBT, Pendamping memindai QR sesi Panitia atas nama regunya; scan mencatat kehadiran dan langsung memulai timer. Pendamping membagikan kredensial secara privat, dapat mengunduh sertifikat pribadinya melalui Ruang Kerja Sertifikat setelah diterbitkan, dan tidak dapat mengakses regu lain atau mengubah data peserta setelah akun dibuat. |
 
 ### Aturan Otorisasi yang Berlaku
 
@@ -79,7 +79,7 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
                                     |
                                     v
                   +-----------------------------------+
-                  | Pinru Kirim Tugas (CBT/Upload)       |
+                  | Pendamping Scan CBT / Pinru Upload  |
                   +-----------------+-----------------+
                                     |
                                     v
@@ -109,13 +109,13 @@ Platform ini adalah sistem berbasis *web cloud* yang dirancang untuk mengelola, 
 
 ```
 
-### Alur Penugasan, QR, dan Penilaian Regu
+### Alur Penugasan, Kehadiran, QR CBT, dan Penilaian Regu
 
 1. Operator merilis mata lomba, menentukan kuota peserta per regu, menetapkan apakah mata lomba hanya untuk Pinru, mengatur kriteria penilaian dengan bobot yang berjumlah tepat 100, lalu menugaskan Panitia dan satu atau lebih Juri.
-2. Pendamping Regu memplot peserta untuk setiap mata lomba. Peserta dapat ditugaskan pada lebih dari satu mata lomba. Jumlah peserta terplot harus tepat sesuai kuota ketika sesi dimulai; untuk mata lomba Pinru-only, peserta yang diplot harus Pinru.
-3. Pada ruang kerja pos kegiatan, Panitia memilih mata lomba yang ditugaskan dan menekan **Mulai**. Setelah konfirmasi, sistem membuat satu QR sesi untuk mata lomba tersebut. QR dapat dibuka kembali selama sesi aktif dan berhenti berlaku ketika sesi ditutup. Roster peserta terkunci sejak sesi dimulai.
-4. Peserta yang terplot memindai QR menggunakan akun masing-masing. Check-in pertama dari seorang peserta terplot sekaligus mencatat regu hadir dan membuka regunya untuk dinilai; peserta lain dalam regu tidak perlu memindai ulang. Kehadiran tersebut muncul otomatis di akun Panitia, dan regu yang sudah check-in muncul secara realtime pada daftar Juri mata lomba tersebut. Panitia tidak perlu mencatat hadir secara manual.
-5. Juri membuka mata lomba dari daftar penugasannya, memilih regu yang sudah check-in, mengisi nilai tiap kriteria sampai batas bobotnya, menyimpan draf atau mengirimkannya kepada Operator. Juri hanya dapat membuat atau memperbarui nilai untuk regu yang telah check-in.
+2. Pendamping Regu memplot peserta untuk setiap mata lomba. Peserta dapat ditugaskan pada lebih dari satu mata lomba. Plotting tetap mengikuti kuota, aturan Pinru-only, dan penguncian roster setelah sesi dimulai, tetapi roster yang belum lengkap tidak menghalangi Panitia memulai sesi.
+3. Pada ruang kerja pos kegiatan, Panitia memilih mata lomba yang ditugaskan dan menekan **Mulai**. Untuk lomba selain CBT, sesi dimulai tanpa QR; setelah mulai, Panitia dapat mencentang semua regu dalam acara yang hadir. Pilihan dapat diperbarui selama sesi aktif, tetapi penghapusan kehadiran diblokir setelah regu mulai memiliki nilai. Regu yang dicentang muncul secara realtime pada daftar Juri untuk sesi terbaru.
+4. Untuk CBT, setelah Panitia memulai sesi, sistem menampilkan QR yang dapat dibuka kembali selama sesi aktif dan berhenti berlaku ketika sesi ditutup. Akun Pendamping Regu yang ditugaskan memindai QR atas nama regunya; kehadiran tercatat dan percobaan CBT serta timer dimulai langsung dalam transaksi yang sama. CBT dikerjakan melalui akun Pendamping Regu, bukan melalui akun peserta yang diplot.
+5. Juri membuka mata lomba dari daftar penugasannya, memilih regu yang sudah ditandai hadir (atau hadir melalui scan QR untuk CBT), mengisi nilai tiap kriteria sampai batas bobotnya, lalu menyimpan draf atau mengirimkannya kepada Operator. Juri hanya dapat membuat atau memperbarui nilai untuk regu yang hadir pada sesi terbaru.
 6. Operator meninjau tiap pengajuan Juri dan menyetujui atau meminta revisi. Setelah disetujui, nilai Juri terkunci. Nilai akhir regu adalah jumlah nilai dari penilaian para Juri yang disetujui; rincian skor tiap Juri tetap dapat ditinjau Operator.
 
 Operator dapat mereset data uji coba untuk satu mata lomba dari ruang kerja
@@ -133,10 +133,10 @@ Skema dan kebijakan akses wajib mendukung hal-hal berikut:
 
 * Penugasan Panitia per pos/mata lomba yang dikelola Operator. Panitia hanya boleh merilis instruksi, mencatat kehadiran, dan melihat pengumpulan pada penugasan tersebut.
 * Penugasan Juri per mata lomba yang dikelola Operator. Juri hanya boleh membaca, membuat, dan memperbarui nilai untuk mata lomba yang ditugaskan.
-* Roster per mata lomba harus memenuhi kuota tepat saat sesi dimulai dan terkunci setelahnya. Hanya peserta yang terplot dapat check-in melalui QR sesi aktif.
-* Juri hanya boleh mengakses atau mengubah nilai regu yang sudah check-in pada mata lomba terkait; bobot kriteria harus berjumlah 100 dan nilai tiap kriteria tidak boleh melampaui bobotnya.
+* Roster per mata lomba tetap mengikuti kuota dan aturan Pinru-only, tetapi kelengkapan roster bukan syarat memulai sesi. Untuk lomba selain CBT, Panitia dapat mencatat kehadiran seluruh regu selama sesi aktif; untuk CBT, akun Pendamping Regu yang ditugaskan harus memindai QR sesi aktif untuk mencatat hadir dan memulai timer.
+* Juri hanya boleh mengakses atau mengubah nilai regu yang sudah hadir pada sesi terbaru di mata lomba terkait; bobot kriteria harus berjumlah 100 dan nilai tiap kriteria tidak boleh melampaui bobotnya.
 * Reset data uji coba hanya dapat dijalankan Operator dan harus dibatasi pada satu mata lomba yang dipilih; reset tidak boleh menghapus roster atau pengaturan mata lomba.
-* Otorisasi pengiriman tugas per regu yang memastikan hanya anggota dengan `is_pinru = true` yang dapat membuat atau memperbarui kiriman. Anggota regu lain tetap dapat membaca statusnya.
+* Otorisasi pengiriman tugas non-CBT per regu yang memastikan hanya anggota dengan `is_pinru = true` yang dapat membuat atau memperbarui kiriman. CBT hanya dapat dimulai oleh Pendamping Regu yang ditugaskan melalui scan QR sesi aktif; timer dimulai dalam transaksi yang sama. Anggota regu lain tetap dapat membaca status tugas sesuai kebijakan akses.
 * Juri dapat menyimpan/mengirim nilai sesuai status `draft`, `pending_review`, atau `revision_needed`; setelah `approved`, hanya Operator yang dapat mengubah nilai atau status.
 * Anggota regu dapat membaca nilai `approved` regunya tanpa publikasi leaderboard. Akses publik dan sertifikat tetap mengikuti kontrol publikasi tersendiri.
 * Pembuatan, penonaktifan, dan perubahan role akun hanya dilakukan Operator melalui backend tepercaya dengan secret Supabase privat. Secret/service-role key tidak boleh diekspos di kode klien atau variabel `NEXT_PUBLIC_*`.
@@ -160,6 +160,7 @@ peserta melalui endpoint server, dengan kredensial sementara yang ditampilkan sa
 
 Migration role dan alur lomba terbaru, termasuk
 [`20261207014241_competition_rosters_qr_sessions_and_score_weights.sql`](./supabase/migrations/20261207014241_competition_rosters_qr_sessions_and_score_weights.sql),
+[`20261218092743_manual_team_checkins_and_companion_cbt.sql`](./supabase/migrations/20261218092743_manual_team_checkins_and_companion_cbt.sql),
 **belum diterapkan atau diuji pada database dalam sesi implementasi** karena database Supabase
 lokal/staging tidak tersedia. Sebelum dipakai pada kegiatan sungguhan, jalankan seluruh migration
 berurutan dan uji akses RLS positif/negatif untuk

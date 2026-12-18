@@ -497,7 +497,11 @@ function bottomNavigation(role: Role) {
   return [
     dashboardItem,
     ...publicItems.slice(0, 1),
-    ...(role === "peserta" && scanItem ? [scanItem] : []),
+    ...(role === "peserta" || role === "pendamping_regu"
+      ? scanItem
+        ? [scanItem]
+        : []
+      : []),
     ...publicItems.slice(1),
   ];
 }
@@ -592,6 +596,7 @@ function workspaceNavigation(
   return [
     dashboardItem,
     { view: "schedule", label: "Jadwal kegiatan", href: "/schedule" },
+    { view: "scan", label: "Scan tugas", href: "/scan-task" },
     {
       view: "pendamping",
       label: "Pendaftaran peserta",
@@ -1060,6 +1065,19 @@ function parsePublicCertificate(value: Json): PublicCertificate | null {
 
 function getCompetition(data: ReturnType<typeof useWorkspace>["data"], id: string) {
   return data.competitions.find((competition) => competition.id === id);
+}
+
+function latestCompetitionSessionId(
+  data: ReturnType<typeof useWorkspace>["data"],
+  competitionId: string,
+) {
+  return data.competitionSessions
+    .filter((session) => session.competitionId === competitionId)
+    .sort(
+      (left, right) =>
+        right.startedAt.localeCompare(left.startedAt) ||
+        right.id.localeCompare(left.id),
+    )[0]?.id;
 }
 
 function getScore(
@@ -2785,6 +2803,7 @@ function ScanTaskPage() {
     currentUserId,
     data,
     isConnected,
+    profile,
   } = useWorkspace();
   const router = useRouter();
   const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -2794,7 +2813,6 @@ function ScanTaskPage() {
   const [cameraStarting, setCameraStarting] = React.useState(false);
   const [scanValue, setScanValue] = React.useState("");
   const [scanError, setScanError] = React.useState("");
-  const [scanSuccess, setScanSuccess] = React.useState("");
   const processedTokens = React.useRef(new Set<string>());
 
   const stopCamera = React.useCallback(() => {
@@ -2821,8 +2839,13 @@ function ScanTaskPage() {
         processedTokens.current.add(sessionToken);
         stopCamera();
         setScanError("");
-        setScanSuccess("");
+        if (profile?.role !== "pendamping_regu") {
+          processedTokens.current.delete(sessionToken);
+          setScanError("QR sesi CBT hanya dapat dipindai akun Pendamping Regu.");
+          return;
+        }
         if (!isConnected) {
+          processedTokens.current.delete(sessionToken);
           setScanError("Pemindaian sesi lomba memerlukan koneksi Supabase.");
           return;
         }
@@ -2831,13 +2854,11 @@ function ScanTaskPage() {
           const competition = data.competitions.find(
             (item) => item.id === result.competitionId,
           );
-          const team = data.teams.find((item) => item.id === result.teamId);
-          setScanSuccess(
-            `Regu ${team?.name ?? "Anda"} berhasil masuk antrean ${
-              competition?.title ?? "mata lomba"
-            }.`,
-          );
+          if (!competition || competition.taskType !== "cbt") {
+            throw new Error("QR sesi ini tidak mengarah ke mata lomba CBT.");
+          }
           setScanValue("");
+          router.push(`/dashboard/submit/${result.competitionId}`);
         } catch (error) {
           processedTokens.current.delete(sessionToken);
           console.error("Gagal memverifikasi QR sesi lomba.", error);
@@ -2847,6 +2868,13 @@ function ScanTaskPage() {
               : "QR sesi tidak dapat diverifikasi.",
           );
         }
+        return;
+      }
+
+      if (profile?.role === "pendamping_regu") {
+        setScanError(
+          "Akun Pendamping Regu hanya dapat membuka CBT melalui QR sesi Panitia.",
+        );
         return;
       }
 
@@ -2863,8 +2891,8 @@ function ScanTaskPage() {
     [
       checkInCompetition,
       data.competitions,
-      data.teams,
       isConnected,
+      profile?.role,
       router,
       stopCamera,
     ],
@@ -2966,8 +2994,12 @@ function ScanTaskPage() {
   return (
     <>
       <PageHeading
-        title="Scan mata lomba"
-        description="Pindai QR sesi dari Panitia. Akun Anda harus diplot untuk mata lomba tersebut."
+        title="Scan tugas"
+        description={
+          profile?.role === "pendamping_regu"
+            ? "Pindai QR sesi CBT dari Panitia untuk mencatat kehadiran regu dan langsung memulai timer."
+            : "Pindai QR tugas atau masukkan ID mata lomba untuk membuka ruang tugas regu."
+        }
       />
       <section className="scan-task-layout">
         <div className="panel panel-pad scan-task-panel">
@@ -2984,7 +3016,11 @@ function ScanTaskPage() {
                 <span>
                   <QrCode aria-hidden="true" />
                 </span>
-                <strong>Arahkan kamera ke QR tugas</strong>
+                <strong>
+                  {profile?.role === "pendamping_regu"
+                    ? "Arahkan kamera ke QR sesi CBT"
+                    : "Arahkan kamera ke QR tugas"}
+                </strong>
                 <p>Pastikan kode QR terlihat jelas di dalam bingkai.</p>
               </div>
             ) : null}
@@ -3040,12 +3076,6 @@ function ScanTaskPage() {
               <ArrowRight aria-hidden="true" />
             </button>
           </form>
-          {scanSuccess ? (
-            <p className="notice" role="status">
-              <CheckCircle2 aria-hidden="true" />
-              {scanSuccess}
-            </p>
-          ) : null}
           {scanError ? (
             <p className="scan-task-error" role="alert">
               {scanError}
@@ -4368,12 +4398,12 @@ function RoleWorkspaceDashboard({
       fallbackName: "Juri",
     },
     panitia: {
-      description: "Pantau kehadiran peserta dan akses pos kegiatan.",
+      description: "Tandai kehadiran regu dan kelola sesi pos kegiatan.",
       fallbackName: "Panitia",
     },
     pendamping_regu: {
       description:
-        "Kelola pendaftaran peserta dan informasi regu dampingan.",
+        "Kelola peserta regu dan pindai QR sesi untuk memulai CBT.",
       fallbackName: "Pendamping",
     },
   }[role];
@@ -6376,6 +6406,9 @@ function JuryScoring({ notify }: { notify: Notify }) {
     }
   }, [competitionId, judgeCompetitions]);
   const competition = judgeCompetitions.find((item) => item.id === competitionId);
+  const sessionId = competition
+    ? latestCompetitionSessionId(data, competition.id)
+    : undefined;
   const availableTeams = competition
     ? data.teams.filter(
         (team) =>
@@ -6383,7 +6416,8 @@ function JuryScoring({ notify }: { notify: Notify }) {
           data.competitionCheckins.some(
             (checkin) =>
               checkin.competitionId === competition.id &&
-              checkin.teamId === team.id,
+              checkin.teamId === team.id &&
+              checkin.sessionId === sessionId,
           ),
       )
     : [];
@@ -6557,9 +6591,12 @@ function JuryScoring({ notify }: { notify: Notify }) {
           />
           <div className="competition-list">
             {judgeCompetitions.map((item) => {
+              const latestSessionId = latestCompetitionSessionId(data, item.id);
               const openTeamCount = isConnected
                 ? data.competitionCheckins.filter(
-                    (checkin) => checkin.competitionId === item.id,
+                      (checkin) =>
+                        checkin.competitionId === item.id &&
+                        checkin.sessionId === latestSessionId,
                   ).length
                 : data.teams.length;
               return (
@@ -6617,7 +6654,7 @@ function JuryScoring({ notify }: { notify: Notify }) {
           </div>
           <div className="jury-team-picker">
             <label className="field-label" htmlFor="jury-team">
-              Regu yang sudah scan
+              Regu yang ditandai hadir
             </label>
             <select
               id="jury-team"
@@ -6627,7 +6664,7 @@ function JuryScoring({ notify }: { notify: Notify }) {
               disabled={!availableTeams.length}
             >
               {!availableTeams.length ? (
-                <option value="">Menunggu regu scan QR</option>
+                <option value="">Menunggu kehadiran regu</option>
               ) : null}
               {availableTeams.map((team) => (
                 <option key={team.id} value={team.id}>
@@ -6794,11 +6831,11 @@ function JuryScoring({ notify }: { notify: Notify }) {
           </div>
         ) : (
           <div className="empty-state" style={{ marginTop: 14 }}>
-            <QrCode aria-hidden="true" />
-            <strong>Belum ada regu yang scan</strong>
+            <ClipboardCheck aria-hidden="true" />
+            <strong>Belum ada regu yang ditandai hadir</strong>
             <p>
-              Regu akan muncul di sini setelah peserta yang diplot memindai QR
-              sesi dari Panitia.
+              Regu akan muncul setelah Panitia mencentang kehadirannya pada
+              ruang kerja pos kegiatan.
             </p>
           </div>
         )}
@@ -9563,6 +9600,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
     currentUserId,
     startCompetitionSession,
     endCompetitionSession,
+    setCompetitionTeamCheckin,
   } = useWorkspace();
   const assignedCompetitions = isConnected
     ? data.competitions.filter((item) =>
@@ -9582,6 +9620,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
   const [startingCompetitionId, setStartingCompetitionId] =
     React.useState("");
   const [endingCompetitionId, setEndingCompetitionId] = React.useState("");
+  const [savingCheckinTeamId, setSavingCheckinTeamId] = React.useState("");
   const [qrDialog, setQrDialog] = React.useState<{
     competitionId: string;
     image: string;
@@ -9596,25 +9635,25 @@ function EventCoordination({ notify }: { notify: Notify }) {
   const competition = assignedCompetitions.find(
     (item) => item.id === competitionId,
   );
+  const currentSessionId = competition
+    ? latestCompetitionSessionId(data, competition.id)
+    : undefined;
+  const currentSession = data.competitionSessions.find(
+    (entry) => entry.id === currentSessionId,
+  );
+  const activeSession = currentSession?.endedAt === null;
   const attendedCount = data.teams.filter(
     (team) =>
       data.competitionCheckins.some(
         (checkin) =>
           checkin.competitionId === competitionId &&
-          checkin.teamId === team.id,
+          checkin.teamId === team.id &&
+          checkin.sessionId === currentSessionId,
       ),
   ).length;
-  const getRosterState = (item: Competition) =>
-    data.teams.map((team) => {
-      const count = data.competitionParticipants.filter(
-        (participant) =>
-          participant.competitionId === item.id &&
-          participant.teamId === team.id,
-      ).length;
-      return { team, count };
-    });
 
   const showQrDialog = async (item: Competition, sessionToken: string) => {
+    if (item.taskType !== "cbt") return;
     try {
       const url = new URL("/scan-task", window.location.origin);
       url.searchParams.set("session", sessionToken);
@@ -9637,7 +9676,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
     try {
       const token = await startCompetitionSession(target.id);
       setStartTarget(null);
-      await showQrDialog(target, token);
+      if (target.taskType === "cbt") {
+        await showQrDialog(target, token);
+      }
       notify(`Sesi ${target.title} dimulai.`);
     } catch (error) {
       console.error("Gagal memulai sesi mata lomba.", error);
@@ -9649,6 +9690,31 @@ function EventCoordination({ notify }: { notify: Notify }) {
       );
     } finally {
       setStartingCompetitionId("");
+    }
+  };
+
+  const updateTeamCheckin = async (
+    teamId: string,
+    shouldBePresent: boolean,
+  ) => {
+    if (!competition || competition.taskType === "cbt") return;
+    setSavingCheckinTeamId(teamId);
+    try {
+      await setCompetitionTeamCheckin(
+        competition.id,
+        teamId,
+        shouldBePresent,
+      );
+    } catch (error) {
+      console.error("Gagal memperbarui kehadiran regu.", error);
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Kehadiran regu gagal diperbarui.",
+        true,
+      );
+    } finally {
+      setSavingCheckinTeamId("");
     }
   };
 
@@ -9684,7 +9750,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
     <>
       <PageHeading
         title="Ruang kerja pos kegiatan"
-        description="Mulai sesi lomba yang ditugaskan, tampilkan QR, dan pantau kehadiran regu dari hasil scan."
+        description="Mulai sesi tanpa menunggu plotting lengkap, lalu pantau kehadiran regu sesuai jenis lombanya."
       />
       {!assignedCompetitions.length ? (
         <div className="empty-state">
@@ -9697,7 +9763,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
           <section className="panel panel-pad">
             <SectionHeading
               title="Penugasan mata lomba"
-              detail="QR aktif sampai sesi ditutup. Scan peserta otomatis tercatat sebagai kehadiran."
+              detail="Lomba berjuri memakai ceklis kehadiran panitia. Pada CBT, QR pendamping mencatat hadir dan langsung memulai timer."
             />
             {!isConnected ? (
               <div className="notice" role="note">
@@ -9709,18 +9775,12 @@ function EventCoordination({ notify }: { notify: Notify }) {
             ) : null}
             <div className="competition-list">
               {assignedCompetitions.map((item) => {
-                const activeSession = data.competitionSessions.find(
-                  (entry) =>
-                    entry.competitionId === item.id && entry.endedAt === null,
+                const latestSessionId = latestCompetitionSessionId(data, item.id);
+                const latestSession = data.competitionSessions.find(
+                  (entry) => entry.id === latestSessionId,
                 );
-                const previousSession = data.competitionSessions.some(
-                  (entry) =>
-                    entry.competitionId === item.id && entry.endedAt !== null,
-                );
-                const rosterState = getRosterState(item);
-                const incompleteTeams = rosterState.filter(
-                  ({ count }) => count !== item.participantsPerTeam,
-                );
+                const hasPreviousSession = Boolean(latestSession);
+                const itemHasActiveSession = latestSession?.endedAt === null;
                 return (
                   <article className="competition-item" key={item.id}>
                     <div className="competition-item-summary">
@@ -9733,36 +9793,37 @@ function EventCoordination({ notify }: { notify: Notify }) {
                         </span>
                       </div>
                       <span
-                        className={`status-pill${activeSession ? " is-approved" : ""}`}
+                        className={`status-pill${itemHasActiveSession ? " is-approved" : ""}`}
                       >
-                        {activeSession
+                        {itemHasActiveSession
                           ? "Sesi berlangsung"
                           : item.isActive
-                            ? previousSession
+                            ? hasPreviousSession
                               ? "Sesi ditutup"
                               : "Siap dimulai"
                             : "Menunggu Operator merilis"}
                       </span>
                     </div>
-                    {item.isActive && incompleteTeams.length ? (
-                      <p className="field-hint">
-                        Belum dapat dimulai: plotting belum lengkap untuk{" "}
-                        {incompleteTeams.map(({ team }) => team.name).join(", ")}.
-                      </p>
-                    ) : null}
+                    <p className="field-hint">
+                      Sesi dapat dimulai tanpa menunggu plotting peserta selesai.
+                    </p>
                     <div className="competition-item-actions">
-                      {activeSession ? (
+                      {itemHasActiveSession ? (
                         <>
-                          <button
-                            className="button button-secondary button-small"
-                            type="button"
-                            onClick={() =>
-                              void showQrDialog(item, activeSession.sessionToken)
-                            }
-                          >
-                            <QrCode aria-hidden="true" />
-                            Lihat QR
-                          </button>
+                          {item.taskType === "cbt" ? (
+                            <button
+                              className="button button-secondary button-small"
+                              type="button"
+                              onClick={() => {
+                                if (latestSession) {
+                                  void showQrDialog(item, latestSession.sessionToken);
+                                }
+                              }}
+                            >
+                              <QrCode aria-hidden="true" />
+                              Lihat QR
+                            </button>
+                          ) : null}
                           <button
                             className="button button-danger button-small"
                             type="button"
@@ -9781,7 +9842,6 @@ function EventCoordination({ notify }: { notify: Notify }) {
                           disabled={
                             !isConnected ||
                             !item.isActive ||
-                            incompleteTeams.length > 0 ||
                             startingCompetitionId === item.id
                           }
                           onClick={() => setStartTarget(item)}
@@ -9789,7 +9849,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
                           <Flag aria-hidden="true" />
                           {startingCompetitionId === item.id
                             ? "Memulai…"
-                            : previousSession
+                            : hasPreviousSession
                               ? "Mulai ulang"
                               : "Mulai"}
                         </button>
@@ -9819,12 +9879,16 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 ))}
               </select>
               <span className="role-chip">
-                {attendedCount} dari {data.teams.length} regu sudah scan
+                {attendedCount} dari {data.teams.length} regu hadir
               </span>
             </div>
             <SectionHeading
               title={competition?.title ?? "Pilih mata lomba"}
-              detail="Kehadiran dicatat otomatis saat peserta terplot memindai QR sesi."
+              detail={
+                competition?.taskType === "cbt"
+                  ? "Kehadiran CBT dicatat otomatis saat Pendamping Regu memindai QR; timer langsung dimulai."
+                  : "Setelah sesi dimulai, centang regu yang hadir. Regu yang sudah dinilai tidak dapat dihapus dari daftar."
+              }
             />
             {!isConnected ? (
               <div className="notice" role="note">
@@ -9840,7 +9904,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
                 const present = data.competitionCheckins.some(
                   (checkin) =>
                     checkin.teamId === team.id &&
-                    checkin.competitionId === competitionId,
+                    checkin.competitionId === competitionId &&
+                    checkin.sessionId === currentSessionId,
                 );
                 const score = getScore(data.scores, team.id, competitionId);
                 return (
@@ -9857,13 +9922,53 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       </span>
                     </span>
                     <div className="team-members-inline">
-                      {present ? (
+                      {competition?.taskType === "cbt" ? present ? (
                         <span className="status-pill is-approved">
                           <CheckCircle2 aria-hidden="true" />
-                          Hadir · QR
+                          Hadir · QR Pendamping
                         </span>
                       ) : (
-                        <span className="attendance-count">Belum scan QR</span>
+                        <span className="attendance-count">
+                          {activeSession
+                            ? "Menunggu scan Pendamping"
+                            : "Belum hadir"}
+                        </span>
+                      ) : activeSession ? (
+                        <label
+                          className={`competition-attendance-toggle${present ? " is-checked" : ""}${present && score ? " is-locked" : ""}`}
+                          title={
+                            present && score
+                              ? "Kehadiran tidak dapat dihapus setelah penilaian dimulai."
+                              : undefined
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            checked={present}
+                            disabled={
+                              !isConnected ||
+                              Boolean(savingCheckinTeamId) ||
+                              (present && Boolean(score))
+                            }
+                            aria-label={`Tandai kehadiran regu ${team.name}`}
+                            onChange={(event) =>
+                              void updateTeamCheckin(
+                                team.id,
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          <span>{present ? "Hadir" : "Tandai hadir"}</span>
+                        </label>
+                      ) : present ? (
+                        <span className="status-pill is-approved">
+                          <CheckCircle2 aria-hidden="true" />
+                          Hadir
+                        </span>
+                      ) : (
+                        <span className="attendance-count">
+                          {currentSession ? "Belum hadir" : "Sesi belum dimulai"}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -9892,9 +9997,10 @@ function EventCoordination({ notify }: { notify: Notify }) {
           >
             <h2 id="start-session-title">Mulai sesi lomba?</h2>
             <p>
-              Mulai sesi <strong>{startTarget.title}</strong> dan tampilkan QR
-              untuk peserta. Setelah dimulai, plotting peserta untuk lomba ini
-              akan terkunci.
+              Mulai sesi <strong>{startTarget.title}</strong>
+              {startTarget.taskType === "cbt"
+                ? " dan tampilkan QR untuk akun Pendamping Regu. Saat QR dipindai, kehadiran tercatat dan timer CBT langsung dimulai."
+                : ". Setelah sesi dimulai, tandai regu yang hadir pada daftar kehadiran. Plotting peserta tidak perlu menunggu lengkap."}
             </p>
             <div className="revision-dialog-actions">
               <button
@@ -9944,7 +10050,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
               QR {getCompetition(data, qrDialog.competitionId)?.title}
             </h2>
             <p>
-              Minta peserta yang diplot untuk memindai QR ini dari akun mereka.
+              Minta akun Pendamping Regu memindai QR ini. Kehadiran otomatis
+              tercatat dan timer CBT dimulai setelah pemindaian.
             </p>
             <img
               alt={`QR sesi ${getCompetition(data, qrDialog.competitionId)?.title ?? "mata lomba"}`}
@@ -9969,7 +10076,6 @@ function EventCoordination({ notify }: { notify: Notify }) {
       const {
         data,
         submitWork,
-        startCbtAttempt,
         getCbtAttemptQuestions,
         getCbtAttemptState,
         saveCbtAnswers,
@@ -9983,10 +10089,19 @@ function EventCoordination({ notify }: { notify: Notify }) {
       const currentParticipant = data.participants.find(
         (person) => person.id === currentUserId,
       );
-      const currentTeamId =
-        currentParticipant?.teamId ?? (isConnected ? "" : CURRENT_TEAM_ID);
-      const canSubmit = currentParticipant?.isPinru ?? !isConnected;
       const competition = getCompetition(data, competitionId);
+      const companionTeam = data.teams.find(
+        (team) => team.pendampingId === currentUserId,
+      );
+      const currentTeamId =
+        currentParticipant?.teamId ??
+        companionTeam?.id ??
+        (isConnected ? "" : CURRENT_TEAM_ID);
+      const canSubmit = isConnected
+        ? competition?.taskType === "cbt"
+          ? Boolean(companionTeam || currentParticipant?.isPinru)
+          : Boolean(currentParticipant?.isPinru)
+        : true;
       const [url, setUrl] = React.useState(
         getSubmission(data, currentTeamId, competitionId)?.url ?? "",
       );
@@ -9998,7 +10113,6 @@ function EventCoordination({ notify }: { notify: Notify }) {
         CbtAttemptQuestion[]
       >([]);
       const [attemptId, setAttemptId] = React.useState("");
-      const [startingAttempt, setStartingAttempt] = React.useState(false);
       const [answersDirty, setAnswersDirty] = React.useState(false);
       const [autosaveRetryToken, setAutosaveRetryToken] = React.useState(0);
       const [saveError, setSaveError] = React.useState<string | null>(null);
@@ -10245,34 +10359,6 @@ function EventCoordination({ notify }: { notify: Notify }) {
         saveAnswerSnapshot,
         submission?.submitted,
       ]);
-
-      const beginCbtAttempt = async () => {
-        if (!competition || competition.taskType !== "cbt") return;
-        try {
-          setStartingAttempt(true);
-          setQuizError(null);
-          const questions = await startCbtAttempt(competition.id);
-          const state = await getCbtAttemptState(competition.id);
-          if (!state || !questions.length) {
-            throw new Error("Percobaan CBT tidak berhasil dimulai.");
-          }
-          setAttemptState(state);
-          setQuizQuestions(questions);
-          setAttemptId(state.attemptId);
-          setAnswers(state.answers);
-          answersRef.current = state.answers;
-          answersDirtyRef.current = false;
-          setAnswersDirty(false);
-          answerRevisionRef.current = state.answerRevision;
-        } catch (error) {
-          console.error("Gagal memulai CBT.", error);
-          setQuizError(
-            error instanceof Error ? error.message : "CBT gagal dimulai.",
-          );
-        } finally {
-          setStartingAttempt(false);
-        }
-      };
 
       React.useEffect(() => {
         if (
@@ -10553,21 +10639,17 @@ function EventCoordination({ notify }: { notify: Notify }) {
                             {competition.cbtDurationMinutes
                               ? `${competition.cbtDurationMinutes} menit`
                               : "belum diatur"}
-                            . Waktu mulai dihitung setelah kamu menekan Mulai CBT.
+                            . Timer dimulai otomatis saat Pendamping Regu memindai
+                            QR sesi dari Panitia.
                           </p>
-                          <button
-                            className="button"
-                            type="button"
-                            disabled={
-                              startingAttempt ||
-                              !competition.isActive ||
-                              !competition.cbtDurationMinutes
-                            }
-                            onClick={() => void beginCbtAttempt()}
-                          >
-                            <BookOpen aria-hidden="true" />
-                            {startingAttempt ? "Memulai CBT…" : "Mulai CBT"}
-                          </button>
+                          <div className="notice" role="status">
+                            <Clock3 aria-hidden="true" />
+                            <p>
+                              Belum ada percobaan CBT. Minta Panitia
+                              menampilkan QR sesi, lalu pindai melalui menu
+                              Scan Tugas.
+                            </p>
+                          </div>
                         </div>
                       ) : (
                         <>
@@ -11663,7 +11745,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
                   view === "pendampingDashboard" ||
                   view === "pendampingPlotting"
                 ? "pendamping_regu"
-                : ["participant", "scan", "submit", "attendanceScan"].includes(view)
+                : ["participant", "attendanceScan"].includes(view)
                 ? "peserta"
                 : null;
       const roleLanding: Record<Role, string> = {
@@ -11681,6 +11763,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
         } else if (
           profile &&
           ((requiredRole && profile.role !== requiredRole) ||
+            (["scan", "submit"].includes(view) &&
+              !["peserta", "pendamping_regu"].includes(profile.role)) ||
             (view === "training" &&
               !["peserta", "pendamping_regu"].includes(profile.role)) ||
             (view === "schedule" &&
@@ -11756,6 +11840,8 @@ function EventCoordination({ notify }: { notify: Notify }) {
         }
         if (
           (requiredRole && profile.role !== requiredRole) ||
+          (["scan", "submit"].includes(view) &&
+            !["peserta", "pendamping_regu"].includes(profile.role)) ||
           (view === "training" &&
             !["peserta", "pendamping_regu"].includes(profile.role)) ||
           (view === "schedule" &&

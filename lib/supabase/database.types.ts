@@ -405,6 +405,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      set_competition_team_checkin: {
+        Args: {
+          target_competition_id: string;
+          target_team_id: string;
+          should_be_present: boolean;
+        };
+        Returns: string | null;
+      };
       start_competition_session: {
         Args: { target_competition_id: string };
         Returns: Json;

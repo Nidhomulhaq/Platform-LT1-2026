@@ -193,6 +193,7 @@ export interface CompetitionSession {
 export interface CompetitionCheckin {
   competitionId: string;
   teamId: string;
+  sessionId: string;
   scannedBy: string;
   scannedAt: string;
 }
@@ -903,6 +904,20 @@ async function loadSupabaseWorkspace(
   const teamRows = teamsResult.data ?? [];
   const membershipRows = membershipsResult.data ?? [];
   const profileRows = profilesResult.data ?? [];
+  const latestSessionIds = new Map<string, string>();
+  const orderedSessionRows = [...(competitionSessionsResult.data ?? [])].sort(
+    (left, right) =>
+      right.started_at.localeCompare(left.started_at) ||
+      right.id.localeCompare(left.id),
+  );
+  for (const competitionSession of orderedSessionRows) {
+    if (!latestSessionIds.has(competitionSession.competition_id)) {
+      latestSessionIds.set(
+        competitionSession.competition_id,
+        competitionSession.id,
+      );
+    }
+  }
   const settings = settingsResult.data;
   const submissionRecords: WorkspaceData["submissions"] = {};
   for (const submission of submissionsResult.data ?? []) {
@@ -1015,6 +1030,7 @@ async function loadSupabaseWorkspace(
         (checkin) => ({
           competitionId: checkin.competition_id,
           teamId: checkin.team_id,
+          sessionId: checkin.session_id,
           scannedBy: checkin.scanned_by,
           scannedAt: checkin.scanned_at,
         }),
@@ -1069,10 +1085,16 @@ async function loadSupabaseWorkspace(
       })),
       submissions: submissionRecords,
       attendance: Object.fromEntries(
-        (competitionCheckinsResult.data ?? []).map((checkin) => [
-          `${checkin.team_id}:${checkin.competition_id}`,
-          true,
-        ]),
+        (competitionCheckinsResult.data ?? [])
+          .filter(
+            (checkin) =>
+              latestSessionIds.get(checkin.competition_id) ===
+              checkin.session_id,
+          )
+          .map((checkin) => [
+            `${checkin.team_id}:${checkin.competition_id}`,
+            true,
+          ]),
       ),
       leaderboardPublished: settings?.leaderboard_published ?? false,
       certificatesPublished: settings?.certificates_published ?? false,
@@ -1162,14 +1184,18 @@ interface WorkspaceContextValue {
   setCompetitionActive: (competitionId: string, active: boolean) => Promise<void>;
   startCompetitionSession: (competitionId: string) => Promise<string>;
   endCompetitionSession: (competitionId: string) => Promise<void>;
+  setCompetitionTeamCheckin: (
+    competitionId: string,
+    teamId: string,
+    shouldBePresent: boolean,
+  ) => Promise<void>;
   checkInCompetition: (
     sessionToken: string,
-  ) => Promise<{ competitionId: string; teamId: string }>;
+  ) => Promise<{ competitionId: string; teamId: string; sessionId: string }>;
   saveCompetitionQuestions: (
     competitionId: string,
     questions: CbtQuestionDraft[],
   ) => Promise<void>;
-  startCbtAttempt: (competitionId: string) => Promise<CbtAttemptQuestion[]>;
   getCbtAttemptQuestions: (
     competitionId: string,
   ) => Promise<CbtAttemptQuestion[]>;
@@ -1418,6 +1444,37 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error(
             "Langganan Realtime check-in lomba gagal.",
+            status,
+          );
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile, refreshRemoteData, session, supabase]);
+
+  useEffect(() => {
+    if (
+      !supabase ||
+      !session ||
+      !profile ||
+      !["juri", "panitia"].includes(profile.role)
+    ) {
+      return;
+    }
+
+    const channel = supabase
+      .channel("judge-competition-sessions")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "competition_sessions" },
+        () => void refreshRemoteData(session.user.id),
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error(
+            "Langganan Realtime sesi lomba gagal.",
             status,
           );
         }
@@ -2328,6 +2385,55 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           ),
         }));
       },
+      setCompetitionTeamCheckin: async (
+        competitionId,
+        teamId,
+        shouldBePresent,
+      ) => {
+        const client = requireClient();
+        const { data: sessionId, error } = await client.rpc(
+          "set_competition_team_checkin",
+          {
+            target_competition_id: competitionId,
+            target_team_id: teamId,
+            should_be_present: shouldBePresent,
+          },
+        );
+        if (error) throw error;
+        const checkedSessionId =
+          typeof sessionId === "string" ? sessionId : null;
+        if (shouldBePresent && checkedSessionId === null) {
+          throw new Error("Respons kehadiran regu dari Supabase tidak valid.");
+        }
+
+        const checkedAt = new Date().toISOString();
+        const checkedBy = session?.user.id ?? CURRENT_USER_ID;
+        setData((current) => ({
+          ...current,
+          competitionCheckins: [
+            ...current.competitionCheckins.filter(
+              (checkin) =>
+                checkin.competitionId !== competitionId ||
+                checkin.teamId !== teamId,
+            ),
+            ...(shouldBePresent && checkedSessionId !== null
+              ? [
+                  {
+                    competitionId,
+                    teamId,
+                    sessionId: checkedSessionId,
+                    scannedBy: checkedBy,
+                    scannedAt: checkedAt,
+                  },
+                ]
+              : []),
+          ],
+          attendance: {
+            ...current.attendance,
+            [`${teamId}:${competitionId}`]: shouldBePresent,
+          },
+        }));
+      },
       checkInCompetition: async (sessionToken) => {
         const client = requireClient();
         const { data: result, error } = await client.rpc(
@@ -2343,13 +2449,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           typeof result === "object" && result !== null && !Array.isArray(result)
             ? result.team_id
             : undefined;
+        const checkedInSessionId =
+          typeof result === "object" && result !== null && !Array.isArray(result)
+            ? result.session_id
+            : undefined;
         if (
           typeof checkedInCompetitionId !== "string" ||
-          typeof checkedInTeamId !== "string"
+          typeof checkedInTeamId !== "string" ||
+          typeof checkedInSessionId !== "string"
         ) {
           throw new Error("Respons pemindaian mata lomba tidak valid.");
         }
         const scannedAt = new Date().toISOString();
+        const scannedBy = session?.user.id ?? CURRENT_USER_ID;
         setData((current) => ({
           ...current,
           competitionCheckins: [
@@ -2359,9 +2471,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                 checkin.teamId !== checkedInTeamId,
             ),
             {
-            competitionId: checkedInCompetitionId,
-            teamId: checkedInTeamId,
-            scannedBy: session?.user.id ?? CURRENT_USER_ID,
+              competitionId: checkedInCompetitionId,
+              teamId: checkedInTeamId,
+              sessionId: checkedInSessionId,
+              scannedBy,
               scannedAt,
             },
           ],
@@ -2373,6 +2486,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return {
           competitionId: checkedInCompetitionId,
           teamId: checkedInTeamId,
+          sessionId: checkedInSessionId,
         };
       },
       saveCompetitionQuestions: async (competitionId, questions) => {
@@ -2392,38 +2506,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           throw new Error("Versi soal CBT tidak berhasil disimpan.");
         }
         await refreshRemoteData(session?.user.id ?? null);
-      },
-      startCbtAttempt: async (competitionId) => {
-        const { data: attemptQuestions, error } = await requireClient().rpc(
-          "start_cbt_attempt",
-          { target_competition_id: competitionId },
-        );
-        if (error) throw error;
-        if (!attemptQuestions?.length) {
-          throw new Error("Soal CBT belum tersedia untuk dikerjakan.");
-        }
-        const attemptId = attemptQuestions[0].attempt_id;
-        return attemptQuestions.map((question) => {
-          if (
-            question.attempt_id !== attemptId ||
-            question.options.length !== 4 ||
-            question.options.some((option) => typeof option !== "string")
-          ) {
-            throw new Error("Data soal CBT dari Supabase tidak valid.");
-          }
-          return {
-            attemptId,
-            questionId: question.question_id,
-            position: question.position,
-            prompt: question.prompt,
-            options: [
-              question.options[0],
-              question.options[1],
-              question.options[2],
-              question.options[3],
-            ],
-          };
-        });
       },
       getCbtAttemptQuestions: async (competitionId) => {
         const { data: attemptQuestions, error } = await requireClient().rpc(
