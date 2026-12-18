@@ -1,3 +1,23 @@
+alter table public.competition_sessions
+  add column session_code text;
+
+update public.competition_sessions
+set session_code = pg_catalog.upper(
+  pg_catalog.substr(
+    pg_catalog.replace(session_token::text, '-', ''),
+    1,
+    12
+  )
+);
+
+alter table public.competition_sessions
+  alter column session_code set not null,
+  add constraint competition_sessions_session_code_format
+    check (session_code ~ '^[0-9A-F]{12}$');
+
+create unique index competition_sessions_session_code_idx
+  on public.competition_sessions(session_code);
+
 create or replace function public.get_companion_cbt_team_id(
   target_competition_id text
 )
@@ -89,6 +109,8 @@ set search_path = ''
 as $$
 declare
   new_session public.competition_sessions%rowtype;
+  new_session_token uuid := gen_random_uuid();
+  new_session_code text;
 begin
   if not public.has_role(array['panitia']::public.user_role[])
     or not exists (
@@ -128,14 +150,24 @@ begin
       using errcode = '23505';
   end if;
 
+  new_session_code := pg_catalog.upper(
+    pg_catalog.substr(
+      pg_catalog.replace(new_session_token::text, '-', ''),
+      1,
+      12
+    )
+  );
+
   insert into public.competition_sessions (
     competition_id,
     session_token,
+    session_code,
     started_by
   )
   values (
     target_competition_id,
-    gen_random_uuid(),
+    new_session_token,
+    new_session_code,
     (select auth.uid())
   )
   returning * into new_session;
@@ -143,6 +175,7 @@ begin
   return jsonb_build_object(
     'id', new_session.id,
     'session_token', new_session.session_token,
+    'session_code', new_session.session_code,
     'started_at', new_session.started_at
   );
 end;
@@ -198,7 +231,7 @@ begin
   end if;
 
   if target_task_type = 'cbt' then
-    raise exception 'CBT attendance is recorded when the companion scans its QR'
+    raise exception 'CBT attendance is recorded when the companion enters its session code'
       using errcode = '42501';
   end if;
 
@@ -303,7 +336,7 @@ begin
     for update of session;
 
   if not found then
-    raise exception 'This CBT QR code is expired or the session has ended'
+    raise exception 'This CBT session code is invalid or the session has ended'
       using errcode = 'P0002';
   end if;
 
@@ -362,6 +395,64 @@ revoke all on function public.check_in_competition(uuid)
 grant execute on function public.check_in_competition(uuid)
   to authenticated;
 
+create or replace function public.check_in_competition_code(
+  target_session_code text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  normalized_code text;
+  active_session_token uuid;
+begin
+  if auth.uid() is null
+    or not public.has_role(array['pendamping_regu']::public.user_role[])
+  then
+    raise exception 'An active team companion account is required'
+      using errcode = '42501';
+  end if;
+
+  normalized_code := pg_catalog.upper(
+    pg_catalog.regexp_replace(
+      pg_catalog.btrim(target_session_code),
+      '[-[:space:]]',
+      '',
+      'g'
+    )
+  );
+  if normalized_code is null
+    or normalized_code !~ '^[0-9A-F]{12}$'
+  then
+    raise exception 'Kode sesi tidak valid'
+      using errcode = '22023';
+  end if;
+
+  select session.session_token
+    into active_session_token
+    from public.competition_sessions as session
+    join public.competitions as competition
+      on competition.id = session.competition_id
+    where session.session_code = normalized_code
+      and session.ended_at is null
+      and competition.task_type = 'cbt'
+      and competition.is_active;
+
+  if not found then
+    raise exception 'Kode sesi tidak ditemukan atau sesi CBT sudah berakhir'
+      using errcode = 'P0002';
+  end if;
+
+  return public.check_in_competition(active_session_token);
+end;
+$$;
+
+revoke all on function public.check_in_competition_code(text)
+  from public, anon;
+grant execute on function public.check_in_competition_code(text)
+  to authenticated;
+
 create or replace function public.start_cbt_attempt(
   target_competition_id text
 )
@@ -410,7 +501,7 @@ begin
       and checkin.team_id = assigned_team_id
       and session.ended_at is null
   ) then
-    raise exception 'Scan the active CBT QR before starting the attempt'
+    raise exception 'Enter the active CBT session code before starting the attempt'
       using errcode = '42501';
   end if;
 
@@ -851,7 +942,9 @@ begin
 end;
 $$;
 
-drop policy "Operators and assigned panitia read competition sessions"
+drop policy if exists "Operators and assigned panitia read competition sessions"
+  on public.competition_sessions;
+drop policy if exists "Assigned staff read competition sessions"
   on public.competition_sessions;
 create policy "Assigned staff read competition sessions"
   on public.competition_sessions for select to authenticated

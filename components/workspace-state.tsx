@@ -185,7 +185,7 @@ export interface CompetitionParticipant {
 export interface CompetitionSession {
   id: string;
   competitionId: string;
-  sessionToken: string;
+  sessionCode: string;
   startedAt: string;
   endedAt: string | null;
 }
@@ -1021,7 +1021,7 @@ async function loadSupabaseWorkspace(
         (competitionSession) => ({
           id: competitionSession.id,
           competitionId: competitionSession.competition_id,
-          sessionToken: competitionSession.session_token,
+          sessionCode: competitionSession.session_code,
           startedAt: competitionSession.started_at,
           endedAt: competitionSession.ended_at,
         }),
@@ -1189,8 +1189,8 @@ interface WorkspaceContextValue {
     teamId: string,
     shouldBePresent: boolean,
   ) => Promise<void>;
-  checkInCompetition: (
-    sessionToken: string,
+  checkInCompetitionByCode: (
+    sessionCode: string,
   ) => Promise<{ competitionId: string; teamId: string; sessionId: string }>;
   saveCompetitionQuestions: (
     competitionId: string,
@@ -2333,9 +2333,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           typeof result === "object" && result !== null && !Array.isArray(result)
             ? result.id
             : undefined;
-        const sessionToken =
+        const sessionCode =
           typeof result === "object" && result !== null && !Array.isArray(result)
-            ? result.session_token
+            ? result.session_code
             : undefined;
         const startedAt =
           typeof result === "object" && result !== null && !Array.isArray(result)
@@ -2343,7 +2343,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             : undefined;
         if (
           typeof sessionId !== "string" ||
-          typeof sessionToken !== "string" ||
+          typeof sessionCode !== "string" ||
           typeof startedAt !== "string"
         ) {
           throw new Error("Respons mulai sesi lomba tidak valid.");
@@ -2359,13 +2359,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             {
               id: sessionId,
               competitionId,
-              sessionToken,
+              sessionCode,
               startedAt,
               endedAt: null,
             },
           ],
         }));
-        return sessionToken;
+        return sessionCode;
       },
       endCompetitionSession: async (competitionId) => {
         const client = requireClient();
@@ -2434,11 +2434,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           },
         }));
       },
-      checkInCompetition: async (sessionToken) => {
+      checkInCompetitionByCode: async (sessionCode) => {
         const client = requireClient();
         const { data: result, error } = await client.rpc(
-          "check_in_competition",
-          { target_session_token: sessionToken },
+          "check_in_competition_code",
+          { target_session_code: sessionCode },
         );
         if (error) throw error;
         const checkedInCompetitionId =

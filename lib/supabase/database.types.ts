@@ -78,6 +78,7 @@ export type Database = {
         id: string;
         competition_id: string;
         session_token: string;
+        session_code: string;
         started_by: string;
         started_at: string;
         ended_by: string | null;
@@ -423,6 +424,10 @@ export type Database = {
       };
       check_in_competition: {
         Args: { target_session_token: string };
+        Returns: Json;
+      };
+      check_in_competition_code: {
+        Args: { target_session_code: string };
         Returns: Json;
       };
       save_competition_questions: {

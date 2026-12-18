@@ -49,7 +49,6 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import QRCode from "qrcode";
 import { SupportChat } from "@/components/support-chat";
 import {
   CampAttendanceDashboardSummary,
@@ -1078,6 +1077,10 @@ function latestCompetitionSessionId(
         right.startedAt.localeCompare(left.startedAt) ||
         right.id.localeCompare(left.id),
     )[0]?.id;
+}
+
+function formatCompetitionSessionCode(code: string) {
+  return code.match(/.{1,4}/g)?.join("-") ?? code;
 }
 
 function getScore(
@@ -2781,26 +2784,9 @@ function competitionIdFromQr(
   }
 }
 
-function competitionSessionTokenFromQr(value: string) {
-  const trimmed = value.trim();
-  const tokenPattern =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if (tokenPattern.test(trimmed)) return trimmed;
-
-  try {
-    const url = new URL(trimmed);
-    if (url.pathname !== "/scan-task") return null;
-    const token = url.searchParams.get("session");
-    return token && tokenPattern.test(token) ? token : null;
-  } catch {
-    return null;
-  }
-}
-
 function ScanTaskPage() {
   const {
-    checkInCompetition,
-    currentUserId,
+    checkInCompetitionByCode,
     data,
     isConnected,
     profile,
@@ -2813,7 +2799,8 @@ function ScanTaskPage() {
   const [cameraStarting, setCameraStarting] = React.useState(false);
   const [scanValue, setScanValue] = React.useState("");
   const [scanError, setScanError] = React.useState("");
-  const processedTokens = React.useRef(new Set<string>());
+  const [checkingSessionCode, setCheckingSessionCode] = React.useState(false);
+  const isCompanion = profile?.role === "pendamping_regu";
 
   const stopCamera = React.useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -2832,49 +2819,9 @@ function ScanTaskPage() {
   );
 
   const openTask = React.useCallback(
-    async (value: string) => {
-      const sessionToken = competitionSessionTokenFromQr(value);
-      if (sessionToken) {
-        if (processedTokens.current.has(sessionToken)) return;
-        processedTokens.current.add(sessionToken);
-        stopCamera();
-        setScanError("");
-        if (profile?.role !== "pendamping_regu") {
-          processedTokens.current.delete(sessionToken);
-          setScanError("QR sesi CBT hanya dapat dipindai akun Pendamping Regu.");
-          return;
-        }
-        if (!isConnected) {
-          processedTokens.current.delete(sessionToken);
-          setScanError("Pemindaian sesi lomba memerlukan koneksi Supabase.");
-          return;
-        }
-        try {
-          const result = await checkInCompetition(sessionToken);
-          const competition = data.competitions.find(
-            (item) => item.id === result.competitionId,
-          );
-          if (!competition || competition.taskType !== "cbt") {
-            throw new Error("QR sesi ini tidak mengarah ke mata lomba CBT.");
-          }
-          setScanValue("");
-          router.push(`/dashboard/submit/${result.competitionId}`);
-        } catch (error) {
-          processedTokens.current.delete(sessionToken);
-          console.error("Gagal memverifikasi QR sesi lomba.", error);
-          setScanError(
-            error instanceof Error
-              ? error.message
-              : "QR sesi tidak dapat diverifikasi.",
-          );
-        }
-        return;
-      }
-
-      if (profile?.role === "pendamping_regu") {
-        setScanError(
-          "Akun Pendamping Regu hanya dapat membuka CBT melalui QR sesi Panitia.",
-        );
+    (value: string) => {
+      if (isCompanion) {
+        setScanError("Pendamping Regu harus masuk menggunakan kode sesi CBT.");
         return;
       }
 
@@ -2889,23 +2836,41 @@ function ScanTaskPage() {
       router.push(`/dashboard/submit/${competitionId}`);
     },
     [
-      checkInCompetition,
       data.competitions,
-      isConnected,
-      profile?.role,
+      isCompanion,
       router,
       stopCamera,
     ],
   );
 
-  React.useEffect(() => {
-    const sessionToken = new URLSearchParams(window.location.search).get(
-      "session",
-    );
-    if (sessionToken) {
-      void openTask(`${window.location.origin}/scan-task?session=${sessionToken}`);
+  const submitSessionCode = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    if (!isConnected || checkingSessionCode) return;
+    setCheckingSessionCode(true);
+    setScanError("");
+    try {
+      const result = await checkInCompetitionByCode(scanValue);
+      const competition = data.competitions.find(
+        (item) => item.id === result.competitionId,
+      );
+      if (!competition || competition.taskType !== "cbt") {
+        throw new Error("Kode ini tidak mengarah ke mata lomba CBT.");
+      }
+      setScanValue("");
+      router.push(`/dashboard/submit/${result.competitionId}`);
+    } catch (error) {
+      console.error("Gagal memverifikasi kode sesi CBT.", error);
+      setScanError(
+        error instanceof Error
+          ? error.message
+          : "Kode sesi tidak dapat diverifikasi.",
+      );
+    } finally {
+      setCheckingSessionCode(false);
     }
-  }, [openTask]);
+  };
 
   React.useEffect(() => {
     if (!cameraActive || !detectorRef.current) return;
@@ -2921,10 +2886,7 @@ function ScanTaskPage() {
           if (codes[0]?.rawValue) {
             active = false;
             const scannedValue = codes[0].rawValue;
-            if (
-              competitionSessionTokenFromQr(scannedValue) ||
-              competitionIdFromQr(scannedValue, data.competitions)
-            ) {
+            if (competitionIdFromQr(scannedValue, data.competitions)) {
               void openTask(scannedValue);
             } else {
               setScanError(
@@ -2996,83 +2958,55 @@ function ScanTaskPage() {
       <PageHeading
         title="Scan tugas"
         description={
-          profile?.role === "pendamping_regu"
-            ? "Pindai QR sesi CBT dari Panitia untuk mencatat kehadiran regu dan langsung memulai timer."
+          isCompanion
+            ? "Masukkan kode sesi dari Panitia untuk mencatat kehadiran regu dan masuk ke ruang CBT."
             : "Pindai QR tugas atau masukkan ID mata lomba untuk membuka ruang tugas regu."
         }
       />
-      <section className="scan-task-layout">
-        <div className="panel panel-pad scan-task-panel">
-          <div className="scan-camera-frame">
-            <video
-              ref={videoRef}
-              className={cameraActive ? "is-active" : ""}
-              aria-label="Pratinjau kamera pemindai QR"
-              muted
-              playsInline
-            />
-            {!cameraActive ? (
-              <div className="scan-camera-placeholder">
-                <span>
-                  <QrCode aria-hidden="true" />
-                </span>
-                <strong>
-                  {profile?.role === "pendamping_regu"
-                    ? "Arahkan kamera ke QR sesi CBT"
-                    : "Arahkan kamera ke QR tugas"}
-                </strong>
-                <p>Pastikan kode QR terlihat jelas di dalam bingkai.</p>
-              </div>
-            ) : null}
+      {isCompanion ? (
+        <section className="scan-task-code-entry panel panel-pad">
+          <div className="scan-task-code-heading">
+            <span>
+              <ClipboardCheck aria-hidden="true" />
+            </span>
+            <div>
+              <h2>Masuk ke ruang CBT</h2>
+              <p>
+                Minta kode sesi kepada Panitia yang memulai mata lomba, lalu
+                masukkan kode tersebut di sini.
+              </p>
+            </div>
           </div>
-          <div className="scan-camera-actions">
-            {cameraActive ? (
-              <button
-                className="button button-secondary"
-                onClick={stopCamera}
-                type="button"
-              >
-                Hentikan kamera
-              </button>
-            ) : (
-              <button
-                className="button"
-                onClick={() => void startCamera()}
-                disabled={cameraStarting}
-                type="button"
-              >
-                <QrCode aria-hidden="true" />
-                {cameraStarting ? "Membuka kamera…" : "Buka pemindai"}
-              </button>
-            )}
-          </div>
-        </div>
-        <aside className="scan-task-help">
-          <h2>Atau masukkan kode</h2>
-          <p>
-          Masukkan tautan QR sesi Panitia atau ID tugas yang tersedia.
-          </p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              openTask(scanValue);
-            }}
-          >
-            <label className="field-label" htmlFor="task-qr-value">
-              Kode atau tautan tugas
+          <form onSubmit={(event) => void submitSessionCode(event)}>
+            <label className="field-label" htmlFor="cbt-session-code">
+              Kode sesi
             </label>
             <input
-              id="task-qr-value"
-              className="field"
+              id="cbt-session-code"
+              className="field scan-session-code-input"
               value={scanValue}
               onChange={(event) => {
-                setScanValue(event.target.value);
+                setScanValue(event.target.value.toUpperCase());
                 setScanError("");
               }}
-              placeholder="Tempel tautan QR atau ID mata lomba"
+              placeholder="Contoh: 4A8F-2C9D-61B7"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={14}
+              required
             />
-            <button className="button button-secondary" type="submit">
-              Pindai / buka
+            <p className="field-hint">
+              Kode hanya berlaku selama sesi CBT masih berlangsung.
+            </p>
+            <button
+              className="button"
+              type="submit"
+              disabled={
+                !isConnected || checkingSessionCode || !scanValue.trim()
+              }
+            >
+              {checkingSessionCode ? "Memeriksa kode…" : "Masuk ke CBT"}
               <ArrowRight aria-hidden="true" />
             </button>
           </form>
@@ -3081,25 +3015,102 @@ function ScanTaskPage() {
               {scanError}
             </p>
           ) : null}
-          <div className="scan-task-codes">
-            <span>Contoh ID tugas</span>
-            <div>
-              {data.competitions.map((competition) => (
+        </section>
+      ) : (
+        <section className="scan-task-layout">
+          <div className="panel panel-pad scan-task-panel">
+            <div className="scan-camera-frame">
+              <video
+                ref={videoRef}
+                className={cameraActive ? "is-active" : ""}
+                aria-label="Pratinjau kamera pemindai QR"
+                muted
+                playsInline
+              />
+              {!cameraActive ? (
+                <div className="scan-camera-placeholder">
+                  <span>
+                    <QrCode aria-hidden="true" />
+                  </span>
+                  <strong>Arahkan kamera ke QR tugas</strong>
+                  <p>Pastikan kode QR terlihat jelas di dalam bingkai.</p>
+                </div>
+              ) : null}
+            </div>
+            <div className="scan-camera-actions">
+              {cameraActive ? (
                 <button
-                  key={competition.id}
+                  className="button button-secondary"
+                  onClick={stopCamera}
                   type="button"
-                  onClick={() => {
-                    setScanValue(competition.id);
-                    setScanError("");
-                  }}
                 >
-                  {competition.id}
+                  Hentikan kamera
                 </button>
-              ))}
+              ) : (
+                <button
+                  className="button"
+                  onClick={() => void startCamera()}
+                  disabled={cameraStarting}
+                  type="button"
+                >
+                  <QrCode aria-hidden="true" />
+                  {cameraStarting ? "Membuka kamera…" : "Buka pemindai"}
+                </button>
+              )}
             </div>
           </div>
-        </aside>
-      </section>
+          <aside className="scan-task-help">
+            <h2>Atau masukkan kode</h2>
+            <p>Masukkan ID mata lomba untuk membuka ruang tugas.</p>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                openTask(scanValue);
+              }}
+            >
+              <label className="field-label" htmlFor="task-competition-id">
+                ID mata lomba
+              </label>
+              <input
+                id="task-competition-id"
+                className="field"
+                value={scanValue}
+                onChange={(event) => {
+                  setScanValue(event.target.value);
+                  setScanError("");
+                }}
+                placeholder="ID mata lomba"
+              />
+              <button className="button button-secondary" type="submit">
+                Pindai / buka
+                <ArrowRight aria-hidden="true" />
+              </button>
+            </form>
+            {scanError ? (
+              <p className="scan-task-error" role="alert">
+                {scanError}
+              </p>
+            ) : null}
+            <div className="scan-task-codes">
+              <span>Contoh ID tugas</span>
+              <div>
+                {data.competitions.map((competition) => (
+                  <button
+                    key={competition.id}
+                    type="button"
+                    onClick={() => {
+                      setScanValue(competition.id);
+                      setScanError("");
+                    }}
+                  >
+                    {competition.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </section>
+      )}
     </>
   );
 }
@@ -4402,8 +4413,7 @@ function RoleWorkspaceDashboard({
       fallbackName: "Panitia",
     },
     pendamping_regu: {
-      description:
-        "Kelola peserta regu dan pindai QR sesi untuk memulai CBT.",
+      description: "Kelola peserta regu dan masukkan kode sesi untuk memulai CBT.",
       fallbackName: "Pendamping",
     },
   }[role];
@@ -9621,9 +9631,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
     React.useState("");
   const [endingCompetitionId, setEndingCompetitionId] = React.useState("");
   const [savingCheckinTeamId, setSavingCheckinTeamId] = React.useState("");
-  const [qrDialog, setQrDialog] = React.useState<{
+  const [sessionCodeDialog, setSessionCodeDialog] = React.useState<{
     competitionId: string;
-    image: string;
+    code: string;
   } | null>(null);
 
   React.useEffect(() => {
@@ -9652,21 +9662,9 @@ function EventCoordination({ notify }: { notify: Notify }) {
       ),
   ).length;
 
-  const showQrDialog = async (item: Competition, sessionToken: string) => {
+  const showSessionCode = (item: Competition, code: string) => {
     if (item.taskType !== "cbt") return;
-    try {
-      const url = new URL("/scan-task", window.location.origin);
-      url.searchParams.set("session", sessionToken);
-      const image = await QRCode.toDataURL(url.toString(), {
-        width: 320,
-        margin: 2,
-        color: { dark: "#203c2e", light: "#ffffff" },
-      });
-      setQrDialog({ competitionId: item.id, image });
-    } catch (error) {
-      console.error("Gagal membuat QR sesi mata lomba.", error);
-      notify("QR mata lomba gagal dibuat.", true);
-    }
+    setSessionCodeDialog({ competitionId: item.id, code });
   };
 
   const startSession = async () => {
@@ -9674,10 +9672,10 @@ function EventCoordination({ notify }: { notify: Notify }) {
     const target = startTarget;
     setStartingCompetitionId(target.id);
     try {
-      const token = await startCompetitionSession(target.id);
+      const sessionCode = await startCompetitionSession(target.id);
       setStartTarget(null);
       if (target.taskType === "cbt") {
-        await showQrDialog(target, token);
+        showSessionCode(target, sessionCode);
       }
       notify(`Sesi ${target.title} dimulai.`);
     } catch (error) {
@@ -9721,7 +9719,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
   const closeSession = async (item: Competition) => {
     if (
       !window.confirm(
-        `Akhiri sesi ${item.title}? QR tidak dapat digunakan lagi setelah sesi ditutup.`,
+        `Akhiri sesi ${item.title}? Kode tidak dapat digunakan lagi setelah sesi ditutup.`,
       )
     ) {
       return;
@@ -9729,7 +9727,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
     setEndingCompetitionId(item.id);
     try {
       await endCompetitionSession(item.id);
-      setQrDialog((current) =>
+      setSessionCodeDialog((current) =>
         current?.competitionId === item.id ? null : current,
       );
       notify(`Sesi ${item.title} ditutup.`);
@@ -9763,13 +9761,13 @@ function EventCoordination({ notify }: { notify: Notify }) {
           <section className="panel panel-pad">
             <SectionHeading
               title="Penugasan mata lomba"
-              detail="Lomba berjuri memakai ceklis kehadiran panitia. Pada CBT, QR pendamping mencatat hadir dan langsung memulai timer."
+              detail="Lomba berjuri memakai ceklis kehadiran panitia. Pada CBT, kode sesi dari panitia mencatat kehadiran dan langsung memulai timer."
             />
             {!isConnected ? (
               <div className="notice" role="note">
                 <CircleHelp aria-hidden="true" />
                 <p>
-                  Mulai sesi dan pemindaian QR memerlukan koneksi Supabase.
+                  Mulai sesi dan validasi kode memerlukan koneksi Supabase.
                 </p>
               </div>
             ) : null}
@@ -9816,12 +9814,12 @@ function EventCoordination({ notify }: { notify: Notify }) {
                               type="button"
                               onClick={() => {
                                 if (latestSession) {
-                                  void showQrDialog(item, latestSession.sessionToken);
+                                  showSessionCode(item, latestSession.sessionCode);
                                 }
                               }}
                             >
-                              <QrCode aria-hidden="true" />
-                              Lihat QR
+                              <ClipboardCheck aria-hidden="true" />
+                              Lihat kode
                             </button>
                           ) : null}
                           <button
@@ -9886,7 +9884,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
               title={competition?.title ?? "Pilih mata lomba"}
               detail={
                 competition?.taskType === "cbt"
-                  ? "Kehadiran CBT dicatat otomatis saat Pendamping Regu memindai QR; timer langsung dimulai."
+                  ? "Kehadiran CBT dicatat otomatis saat Pendamping Regu memasukkan kode sesi; timer langsung dimulai."
                   : "Setelah sesi dimulai, centang regu yang hadir. Regu yang sudah dinilai tidak dapat dihapus dari daftar."
               }
             />
@@ -9894,7 +9892,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
               <div className="notice" role="note">
                 <CircleHelp aria-hidden="true" />
                 <p>
-                  Pemindaian QR dan pencatatan kehadiran memerlukan koneksi
+                  Validasi kode dan pencatatan kehadiran memerlukan koneksi
                   Supabase.
                 </p>
               </div>
@@ -9925,12 +9923,12 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       {competition?.taskType === "cbt" ? present ? (
                         <span className="status-pill is-approved">
                           <CheckCircle2 aria-hidden="true" />
-                          Hadir · QR Pendamping
+                          Hadir · Kode sesi
                         </span>
                       ) : (
                         <span className="attendance-count">
                           {activeSession
-                            ? "Menunggu scan Pendamping"
+                            ? "Menunggu kode Pendamping"
                             : "Belum hadir"}
                         </span>
                       ) : activeSession ? (
@@ -9999,7 +9997,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
             <p>
               Mulai sesi <strong>{startTarget.title}</strong>
               {startTarget.taskType === "cbt"
-                ? " dan tampilkan QR untuk akun Pendamping Regu. Saat QR dipindai, kehadiran tercatat dan timer CBT langsung dimulai."
+                ? " dan tampilkan kode sesi untuk akun Pendamping Regu. Saat kode dimasukkan, kehadiran tercatat dan timer CBT langsung dimulai."
                 : ". Setelah sesi dimulai, tandai regu yang hadir pada daftar kehadiran. Plotting peserta tidak perlu menunggu lengkap."}
             </p>
             <div className="revision-dialog-actions">
@@ -10024,16 +10022,16 @@ function EventCoordination({ notify }: { notify: Notify }) {
           </section>
         </div>
       ) : null}
-      {qrDialog ? (
+      {sessionCodeDialog ? (
         <div
           className="revision-dialog-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setQrDialog(null);
+            if (event.target === event.currentTarget) setSessionCodeDialog(null);
           }}
         >
           <section
-            aria-labelledby="session-qr-title"
+            aria-labelledby="session-code-title"
             aria-modal="true"
             className="revision-dialog"
             role="dialog"
@@ -10041,24 +10039,21 @@ function EventCoordination({ notify }: { notify: Notify }) {
             <button
               className="button button-secondary button-small"
               type="button"
-              aria-label="Tutup pop-up QR"
-              onClick={() => setQrDialog(null)}
+              aria-label="Tutup pop-up kode sesi"
+              onClick={() => setSessionCodeDialog(null)}
             >
               <X aria-hidden="true" />
             </button>
-            <h2 id="session-qr-title">
-              QR {getCompetition(data, qrDialog.competitionId)?.title}
+            <h2 id="session-code-title">
+              Kode sesi {getCompetition(data, sessionCodeDialog.competitionId)?.title}
             </h2>
             <p>
-              Minta akun Pendamping Regu memindai QR ini. Kehadiran otomatis
-              tercatat dan timer CBT dimulai setelah pemindaian.
+              Berikan kode ini kepada Pendamping Regu. Setelah dimasukkan,
+              kehadiran otomatis tercatat dan timer CBT dimulai.
             </p>
-            <img
-              alt={`QR sesi ${getCompetition(data, qrDialog.competitionId)?.title ?? "mata lomba"}`}
-              height={320}
-              src={qrDialog.image}
-              width={320}
-            />
+            <p className="competition-session-code" aria-label="Kode sesi CBT">
+              {formatCompetitionSessionCode(sessionCodeDialog.code)}
+            </p>
           </section>
         </div>
       ) : null}
@@ -10639,14 +10634,14 @@ function EventCoordination({ notify }: { notify: Notify }) {
                             {competition.cbtDurationMinutes
                               ? `${competition.cbtDurationMinutes} menit`
                               : "belum diatur"}
-                            . Timer dimulai otomatis saat Pendamping Regu memindai
-                            QR sesi dari Panitia.
+                            . Timer dimulai otomatis setelah Pendamping Regu
+                            memasukkan kode sesi dari Panitia.
                           </p>
                           <div className="notice" role="status">
                             <Clock3 aria-hidden="true" />
                             <p>
                               Belum ada percobaan CBT. Minta Panitia
-                              menampilkan QR sesi, lalu pindai melalui menu
+                              menampilkan kode sesi, lalu masukkan melalui menu
                               Scan Tugas.
                             </p>
                           </div>
@@ -10788,7 +10783,7 @@ function EventCoordination({ notify }: { notify: Notify }) {
                       <span>
                         <strong>Penilaian dilakukan langsung di pos</strong>
                         <span>
-                        Kehadiran otomatis tercatat saat regu memindai QR lomba.
+                          Kehadiran otomatis tercatat saat regu memindai QR lomba.
                         </span>
                       </span>
                     </div>
