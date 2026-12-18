@@ -2199,6 +2199,11 @@ textarea:focus-visible {
   gap: 20px;
 }
 
+.attendance-workspace-grid > .panel,
+.attendance-roster-column > .panel {
+  min-width: 0;
+}
+
 .camp-attendance-dashboard-panel {
   margin-top: var(--gap);
 }
@@ -2348,6 +2353,26 @@ textarea:focus-visible {
   gap: 10px;
 }
 
+.data-table.attendance-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.attendance-table th:nth-child(1),
+.attendance-table td:nth-child(1) {
+  width: 45%;
+}
+
+.attendance-table th:nth-child(2),
+.attendance-table td:nth-child(2) {
+  width: 35%;
+}
+
+.attendance-table th:nth-child(3),
+.attendance-table td:nth-child(3) {
+  width: 20%;
+}
+
 .attendance-summary-card {
   display: grid;
   gap: 5px;
@@ -2381,12 +2406,13 @@ textarea:focus-visible {
 .attendance-status {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   min-height: 26px;
   padding: 4px 9px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .attendance-status.is-pending {
@@ -2560,7 +2586,7 @@ textarea:focus-visible {
 
 @media (max-width: 920px) {
   .attendance-workspace-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

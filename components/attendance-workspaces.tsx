@@ -537,7 +537,6 @@ export function PanitiaAttendanceWorkspace({ notify }: { notify: Notify }) {
                   <thead>
                     <tr>
                       <th>Peserta / regu</th>
-                      <th>Status</th>
                       <th>Kejadian terakhir</th>
                       <th>Riwayat</th>
                     </tr>
@@ -554,15 +553,13 @@ export function PanitiaAttendanceWorkspace({ notify }: { notify: Notify }) {
                           <tr>
                             <td>
                               <strong>{member.name}</strong>
-                              <span className="attendance-team-name">
-                                {member.teamName}
-                              </span>
-                            </td>
-                            <td>
                               <span
                                 className={`attendance-status ${statusClasses[member.status]}`}
                               >
                                 {statusLabels[member.status]}
+                              </span>
+                              <span className="attendance-team-name">
+                                {member.teamName}
                               </span>
                             </td>
                             <td>
@@ -587,19 +584,20 @@ export function PanitiaAttendanceWorkspace({ notify }: { notify: Notify }) {
                                 className="text-link"
                                 type="button"
                                 aria-expanded={isExpanded}
+                                aria-label={`${isExpanded ? "Tutup" : "Lihat"} riwayat ${member.name}`}
                                 onClick={() =>
                                   setExpandedParticipantId(
                                     isExpanded ? null : member.id,
                                   )
                                 }
                               >
-                                {isExpanded ? "Tutup" : "Lihat riwayat"}
+                                {isExpanded ? "Tutup" : "Riwayat"}
                               </button>
                             </td>
                           </tr>
                           {isExpanded ? (
                             <tr className="attendance-history-row">
-                              <td colSpan={4}>
+                              <td colSpan={3}>
                                 {member.events.length === 0 ? (
                                   <p>Belum ada catatan kehadiran.</p>
                                 ) : (
