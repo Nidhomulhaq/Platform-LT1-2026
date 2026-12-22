@@ -1083,6 +1083,18 @@ function formatCompetitionSessionCode(code: string) {
   return code.match(/.{1,4}/g)?.join("-") ?? code;
 }
 
+function formatCbtCompletionTime(submittedAt?: string) {
+  if (!submittedAt) return "Waktu selesai belum tercatat";
+  const completedAt = new Date(submittedAt);
+  if (Number.isNaN(completedAt.getTime())) return "Waktu selesai tidak valid";
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(completedAt);
+  return `Selesai ${formatted} WIB`;
+}
+
 function getScore(
   records: ScoreRecord[],
   teamId: string,

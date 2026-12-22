@@ -363,7 +363,7 @@ CREATE POLICY "Users Can Update Own Profile" ON public.profiles FOR UPDATE USING
 
 ### E. Arsip Sertifikat Operator (`/operator/certificates`)
 
-* **Penerbitan**: Operator dapat menerbitkan sertifikat untuk peserta dan pendamping regu setelah semua nilai regu pada seluruh mata lomba disahkan.
+* **Penerbitan**: Operator dapat menerbitkan sertifikat untuk peserta dan pendamping regu setelah setiap regu memiliki nilai pada seluruh mata lomba dan semua nilai yang masuk telah disahkan. Setiap nilai juri yang masuk dihitung; seluruh juri yang ditugaskan tidak wajib memberi nilai pada setiap regu.
 
 * **Isi**: Desain sertifikat tetap; sistem mengisi nomor seri tiga digit dengan font Lato ukuran 12, nama penerima, nama regu, dan predikat tiap mata lomba. Titik dua pada kolom nama dan regu tidak dicetak ulang.
 

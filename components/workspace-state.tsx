@@ -236,6 +236,7 @@ export interface CompetitionResetSummary {
 export interface SubmissionRecord {
   submitted: boolean;
   url: string;
+  submittedAt?: string;
 }
 
 export interface WorkspaceData {
@@ -924,6 +925,7 @@ async function loadSupabaseWorkspace(
     submissionRecords[`${submission.team_id}:${submission.competition_id}`] = {
       submitted: true,
       url: submission.submission_url,
+      submittedAt: submission.submitted_at,
     };
   }
   const trainingLogs = await Promise.all(

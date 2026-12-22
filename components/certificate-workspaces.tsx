@@ -466,21 +466,10 @@ export function CertificateArchive({ notify }: { notify: Notify }) {
             score.teamId === team.id &&
             score.competitionId === competition.id,
         );
-        const assignedJudges = data.judgeAssignments.filter(
-          (assignment) => assignment.competitionId === competition.id,
-        );
         return (
           scores.length > 0 &&
           scores.every(
             (score) => score.status === "approved" && score.score !== null,
-          ) &&
-          assignedJudges.every((assignment) =>
-            scores.some(
-              (score) =>
-                score.judgeId === assignment.juriId &&
-                score.status === "approved" &&
-                score.score !== null,
-            ),
           )
         );
       }),
@@ -706,8 +695,8 @@ export function CertificateArchive({ notify }: { notify: Notify }) {
           <div className="notice certificate-readiness" role="status">
             <Clock3 aria-hidden="true" />
             <p>
-              Penerbitan menunggu nilai setiap regu pada seluruh mata lomba
-              disahkan operator.
+              Setiap regu harus memiliki nilai pada seluruh mata lomba, dan semua
+              nilai yang masuk harus disahkan operator.
             </p>
           </div>
         ) : unissuedRecipients.length === 0 ? (
